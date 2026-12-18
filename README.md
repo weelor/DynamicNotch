@@ -1,10 +1,19 @@
 # Dynamic Notch для Windows 11
 
-Версия 1.0.1 · x64 · русский и английский интерфейс
+Панель у верхней границы экрана с управлением музыкой, системными уведомлениями и виджетами. Можно выбрать чёлку Notch или плавающий Island. Интерфейс на русском и английском языках.
+
+**[Скачать Dynamic Notch 1.0.1 для Windows 11 x64](https://github.com/weelor/DynamicNotch/releases/download/v1.0.1/DynamicNotch.exe)** · [Все релизы](https://github.com/weelor/DynamicNotch/releases)
+
+| Версия | Что происходит при наведении | Скачать для Windows x64 |
+| --- | --- | --- |
+| [1.0.1](https://github.com/weelor/DynamicNotch/releases/tag/v1.0.1) | Мини-плеер высотой 96 пикселей при масштабе 100%. Полная панель открывается по щелчку | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.0.1/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.0.1/DynamicNotch-1.0.1-win-x64.zip) |
+| [1.0.0](https://github.com/weelor/DynamicNotch/releases/tag/v1.0.0) | Сразу открывается полная панель плеера высотой 246 пикселей при масштабе 100% | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.0.0/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.0.0/DynamicNotch-1.0.0-win-x64.zip) |
+
+![Настройки Dynamic Notch](previews/Settings.png)
 
 ## Быстрый запуск
 
-1. Распакуйте ZIP в обычную папку, например в «Документы». Запустите **out → Portable → DynamicNotch.exe** без повышения прав. Всё необходимое для работы уже встроено, отдельная установка .NET не нужна. Распаковка внутренних библиотек .NET при первом старте иногда занимает несколько секунд.
+1. Скачайте и запустите **DynamicNotch.exe** без повышения прав. Устанавливать .NET отдельно не нужно. Если выбрали полный ZIP, распакуйте его и откройте **out → Portable → DynamicNotch.exe**. Кнопка GitHub **Code → Download ZIP** скачивает только исходники.
 2. Вверху основного экрана появится чёрная чёлка с часами или медиаплеером. Если запущена полноэкранная игра или видео, выйдите из полноэкранного режима. Настройки открываются по **Ctrl + Alt + O**, левым щелчком по значку в системном трее или повторным запуском EXE.
 3. В «Основных» выберите Notch или Island, монитор и язык. Автозапуск выключен до вашего выбора. Перед перемещением EXE отключите его и включите снова уже из новой папки.
 4. В «Уведомлениях» отдельно разрешите доступ, если хотите видеть сообщения других приложений. До разрешения эта функция выключена. При необходимости используйте пакет MSIX из раздела ниже.
