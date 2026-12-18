@@ -1,0 +1,9 @@
+bin/
+obj/
+out/
+.vs/
+*.user
+*.msix
+*.zip
+.snapshots/
+.tools/

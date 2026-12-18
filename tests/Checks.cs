@@ -1,0 +1,220 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Diagnostics;
+using DynamicNotch;
+using static DynamicNotch.Texts;
+
+internal class Checks
+{
+    static int checks;
+    static readonly string Root = Path.GetFullPath(".snapshots");
+    static void Check(bool success, string title)
+    {
+        if (!success) throw new Exception("FAIL " + title);
+        Console.WriteLine("OK " + title); checks++;
+    }
+    static void TestLogic()
+    {
+        var p = new Preferences { Width = 999, Blocked = " alpha, beta ", Island = true, EnglishUI = true };
+        Check(p.Save(), "save");
+        p = Preferences.Load();
+        Check(p.Width == 380 && p.Island && p.EnglishUI && p.Excluded("ALPHAbet", "") && p.Excluded("", "Some.beta"), "settings and exclusions");
+        Check(Time(3601.7) == "1:00:01" && Time(-2) == "0:00", "clock formatting");
+        foreach (int fps in new[] { 60, 120, 144, 165 })
+        {
+            var curve = new Spring();
+            curve.Reset(30);
+            bool more = true; double peak = 0;
+            for (int i = 0; i < fps; i++)
+            {
+                more = curve.Advance(240, 1d / fps, .7);
+                peak = Math.Max(peak, curve.Value);
+            }
+            Check(!more && curve.Value == 240 && peak > 240 && peak < 265, "spring " + fps + " Hz (math)");
+        }
+        var a = new Analyzer();
+        var samples = Enumerable.Range(0, 1024).Select(i => (float)(Math.Sin(i * 2 * Math.PI * 960 / 48000) * .3)).ToArray();
+        a.Process(MemoryMarshal.AsBytes(samples.AsSpan()), 48000, 1, 32, true);
+        Check(a.Bars[3] > .7 && a.Bars[3] == a.Bars.Max(), "FFT peak");
+        a.Process(new byte[4096], 48000, 2, 16, false);
+        Check(a.Bars.All(x => x == 0), "PCM silence");
+        var q = new BannerQueue(p);
+        q.Push(new("bell", "", Id: 41)); q.Push(new("bell", "", Id: 42)); q.Push(new("bell", "", Id: 43));
+        q.Remove(42);
+        Check(q.Active?.Id == 41, "queue insertion");
+        q.Next(); Check(q.Active?.Id == 43, "queue removal");
+        q.Clear();
+        var c = new Chrono { Minutes = 0 };
+        c.Clock.Start(); Check(c.Finish() && !c.Finish(), "timer finishes once");
+        new Preferences().Save();
+    }
+    static async Task MediaTest(App app, IslandView panel)
+    {
+        if (app.Music.Present || !app.Audio.Available) { Console.WriteLine("SKIP dedicated media test"); return; }
+        using var player = new Windows.Media.Playback.MediaPlayer { Volume = 0, AutoPlay = false };
+        using var data = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        using (var writer = new BinaryWriter(data.AsStreamForWrite(), System.Text.Encoding.UTF8, true))
+        {
+            int length = 48000 * 2 * 25;
+            writer.Write("RIFF"u8); writer.Write(36 + length); writer.Write("WAVEfmt "u8);
+            writer.Write(16); writer.Write((short)1); writer.Write((short)1);
+            writer.Write(48000); writer.Write(96000); writer.Write((short)2); writer.Write((short)16);
+            writer.Write("data"u8); writer.Write(length); writer.Write(new byte[length]);
+        }
+        data.Seek(0);
+        using var source = Windows.Media.Core.MediaSource.CreateFromStream(data, "audio/wav");
+        var item = new Windows.Media.Playback.MediaPlaybackItem(source);
+        var properties = item.GetDisplayProperties();
+        properties.Type = Windows.Media.MediaPlaybackType.Music;
+        properties.MusicProperties.Title = "GSMTC • 48 kHz";
+        properties.MusicProperties.Artist = "Local integration test";
+        var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(Path.GetFullPath("src/Assets/Logo.png"));
+        properties.Thumbnail = Windows.Storage.Streams.RandomAccessStreamReference.CreateFromFile(file);
+        item.ApplyDisplayProperties(properties);
+        player.Source = item;
+        player.Play();
+        for (int i = 0; i < 35 && (!app.Music.Playing || !app.Music.Present); i++) await Task.Delay(150);
+        await Task.Delay(500);
+        Console.WriteLine($"MediaPlayer {player.PlaybackSession.PlaybackState} / session {app.Music.Present} / loopback {app.Audio.Capturing} / packets {app.Audio.Analysis.Fresh}");
+        if (app.Music.Title == "GSMTC • 48 kHz")
+        {
+            Check(app.Music.Playing && app.Music.Duration > 24 && app.Music.Art != null, "real SMTC metadata, cover and timeline");
+            Check(app.Audio.Capturing && app.Audio.Analysis.Fresh, "WASAPI packets on a silent stream");
+            panel.Invoke("music"); await Task.Delay(550); Snapshot(panel, "music");
+            if (app.Music.CanSeek)
+            {
+                panel.Invoke("play"); await Task.Delay(600);
+                Check(!app.Music.Playing && !app.Audio.Capturing, "pause command and capture suspension");
+                app.Music.Command("seek", .6); await Task.Delay(500);
+                Check(player.PlaybackSession.Position.TotalSeconds > 13, "SMTC seek");
+            }
+        }
+        else Console.WriteLine("SKIP control commands, our session not selected");
+        player.Pause();
+        player.Source = null;
+        await Task.Delay(400);
+    }
+    static void Snapshot(FrameworkElement element, string name)
+    {
+        element.UpdateLayout();
+        var bmp = new RenderTargetBitmap((int)element.ActualWidth, (int)element.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(element);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bmp));
+        using var output = File.Create(Path.Combine(Root, name + ".png")); encoder.Save(output);
+    }
+    [DllImport("user32")] static extern nint WindowFromPoint(Native.POINT pt);
+    [DllImport("user32")] static extern int GetWindowLong(nint h, int index);
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        Directory.CreateDirectory(Root);
+        Preferences.Folder = Path.Combine(Root, Guid.NewGuid().ToString("N"));
+        Console.WriteLine("Test profile " + Preferences.Folder);
+        TestLogic();
+        int result = 1;
+        AppDomain.CurrentDomain.FirstChanceException += (_, info) =>
+        {
+            if (info.Exception is NullReferenceException) Console.Error.WriteLine(info.Exception.StackTrace);
+        };
+        var app = new App();
+        app.DispatcherUnhandledException += (_, a) => { Console.Error.WriteLine(a.Exception); app.Shutdown(1); };
+        app.Startup += async (_, _) =>
+        {
+            try
+            {
+                await Task.Delay(1500);
+                var w = app.Screens.First(); var panel = w.Panel;
+                var h = new WindowInteropHelper(w).Handle;
+                Console.WriteLine($"Render tier {RenderCapability.Tier >> 16}, audio {app.Audio.Available}, mic {app.Audio.HasMic}, media {app.Music.Present}, hotkeys {app.KeyError}");
+                app.P.HideFull = false; app.FocusChanged();
+                await Task.Delay(350);
+                Check(w.IsVisible && (GetWindowLong(h, -20) & 0x8000000) != 0, "no-activate top overlay");
+                var center = panel.ActualWidth / 2;
+                Check(panel.Inside(new(center, 12)) && !panel.Inside(new(20, 40)), "geometry hit test");
+                var point = panel.PointToScreen(new(center, 12));
+                Console.WriteLine($"Screen {w.Screen.Bounds}, center {point}");
+                var under = WindowFromPoint(new() { X = (int)point.X, Y = (int)point.Y });
+                var outHit = WindowFromPoint(new() { X = (int)point.X - 192, Y = (int)point.Y + 145 });
+                Console.WriteLine($"Expected {h}, actual {under}, outside {outHit}"); Check(under == h && outHit != h, "Windows hit-through");
+                if (!app.Music.Present) Snapshot(panel, "compact");
+                app.Banners.Push(new("volume", "", Value: .52));
+                await Task.Delay(450);
+                Check(panel.Inside(new(center + 130, 25)), "system banner expansion");
+                app.Banners.Next(); await Task.Delay(480);
+                Check(!panel.Inside(new(center + 130, 25)), "collapse after system banner");
+                app.Key(2); await Task.Delay(500);
+                Check(app.P.Pinned && panel.Inside(new(center, 150)), "pin");
+                app.Key(2);
+                app.Sleeping = true; app.FocusChanged();
+                Check(!w.IsVisible && !app.Audio.Capturing, "hide and suspend");
+                app.Sleeping = false; app.FocusChanged();
+                if (app.Audio.Available)
+                {
+                    app.Audio.Listen(true); await Task.Delay(360);
+                    Console.WriteLine($"Loopback opened {app.Audio.Capturing}, received packets {app.Audio.Analysis.Fresh}");
+                    app.Audio.Listen(false);
+                }
+                if (args.Contains("--media"))
+                {
+                    int runs = args.Contains("--repeat") ? 5 : 1;
+                    for (int attempt = 0; attempt < runs; attempt++) await MediaTest(app, panel);
+                }
+                app.P.Motion = false;
+                panel.Invoke("timer"); await Task.Delay(100);
+                Snapshot(panel, "timer");
+                panel.Invoke("watchStart"); await Task.Delay(250);
+                panel.Invoke("watchStart");
+                Check(app.Timekeeper.Watch.ElapsedMilliseconds >= 200, "stopwatch controls");
+                panel.Invoke("watchReset");
+                panel.Invoke("stats");
+                await Task.Delay(2300);
+                Console.WriteLine($"CPU {app.Metrics.Cpu:P1} GPU {app.Metrics.Gpu:P1} RAM {app.Metrics.Ram:P1}");
+                Check(app.Metrics.Ram > 0 && app.Metrics.Cpu >= 0, "live system measurements");
+                Snapshot(panel, "stats");
+                panel.Invoke("folder"); await Task.Delay(80); Snapshot(panel, "shelf");
+                if (!app.Music.Present) { panel.Invoke("music"); await Task.Delay(100); Snapshot(panel, "clock"); }
+                app.Settings();
+                await Task.Delay(330);
+                for (int lang = 0; lang < 2; lang++)
+                {
+                    English = lang == 1;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        app.Options!.Page(i);
+                        await Task.Delay(190);
+                        Snapshot((FrameworkElement)app.Options.Content, $"settings{lang}-{i}");
+                    }
+                }
+                Check(true, "settings render, 8 pages in 2 languages");
+                app.Options!.Close();
+                app.P.Island = true; app.P.Motion = true;
+                app.Key(1);
+                await Task.Delay(850);
+                Check(!panel.Inside(new(center, 2)) && panel.Inside(new(center, 25)), "floating gap");
+                result = 0;
+            }
+            catch (Exception e) { Console.Error.WriteLine(e); }
+            finally { app.Shutdown(result); }
+        };
+        app.Run();
+        Console.WriteLine($"Passed {checks}");
+        var log = Path.Combine(Preferences.Folder, "status.log");
+        if (File.Exists(log))
+        {
+            var issues = File.ReadAllText(log);
+            Console.WriteLine(issues);
+            if (issues.Contains(nameof(NullReferenceException))) return 1;
+        }
+        return result;
+    }
+}
+
+

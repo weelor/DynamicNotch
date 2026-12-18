@@ -1,0 +1,181 @@
+using Windows.UI.Notifications;
+using Windows.UI.Notifications.Management;
+
+namespace DynamicNotch;
+
+internal record Notice(string Icon, string Title, string Detail = "", double Value = -1,
+    uint? Id = null, string AppName = "", string AppId = "", string When = "", ImageSource? Logo = null)
+{
+    internal bool Toast => Id.HasValue;
+}
+
+internal sealed class Notices(Preferences prefs) : IDisposable
+{
+    UserNotificationListener? listener;
+    bool subscribed, scanning;
+    Timer? scan;
+    HashSet<uint>? known;
+    bool eventUnavailable;
+    int generation;
+    readonly HashSet<uint> pending = [];
+    public event Action<Notice>? Received;
+    public event Action<uint>? Removed;
+    public string Status
+    {
+        get
+        {
+            try
+            {
+                if (scan != null) return T("Проверка каждые 2 с", "Checking every 2 s");
+                if (subscribed) return T("Подключено", "Connected");
+                if (eventUnavailable) return T("Windows не дала доступ", "Access unavailable");
+                if (!Launch.Packaged && !prefs.Toasts) return T("Требуется доступ к тексту", "Message access required");
+                return UserNotificationListener.Current.GetAccessStatus() switch
+                {
+                    UserNotificationListenerAccessStatus.Allowed => T("Доступ разрешён", "Access granted"),
+                    UserNotificationListenerAccessStatus.Denied => T("Запрещено в Windows", "Denied in Windows"),
+                    _ => T("Требуется разрешение", "Permission required")
+                };
+            }
+            catch { return T("Служба недоступна", "Service unavailable"); }
+        }
+    }
+    public async Task<bool> Start(bool request)
+    {
+        if (subscribed || scan != null) return true;
+        eventUnavailable = false;
+        int token = ++generation;
+        try
+        {
+            var l = UserNotificationListener.Current;
+            var status = request ? await l.RequestAccessAsync() : l.GetAccessStatus();
+            if (token != generation || status != UserNotificationListenerAccessStatus.Allowed)
+            {
+                eventUnavailable = true; return false;
+            }
+            listener = l;
+            try
+            {
+                l.NotificationChanged += Changed;
+                subscribed = true;
+            }
+            catch (Exception e) when (e is COMException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                // Certain desktop configurations allow read access but not event registration.
+                // Seed only IDs. Never replay existing messages on startup.
+                var initial = await l.GetNotificationsAsync(NotificationKinds.Toast);
+                if (token != generation) return false;
+                known = initial.Select(n => n.Id).ToHashSet();
+                scan = Pulse(2000, Check);
+                scan.Start();
+            }
+            return true;
+        }
+        catch (Exception e) { eventUnavailable = true; Issue(e); return false; }
+    }
+    async void Check()
+    {
+        if (scanning || listener == null || known == null) return;
+        scanning = true;
+        var token = generation;
+        try
+        {
+            if (listener.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed)
+            {
+                Dispose(); eventUnavailable = true; return;
+            }
+            var entries = await listener.GetNotificationsAsync(NotificationKinds.Toast);
+            if (token != generation || known == null) return;
+            var ids = entries.Select(n => n.Id).ToHashSet();
+            foreach (uint id in known.Except(ids)) { pending.Remove(id); Removed?.Invoke(id); }
+            foreach (var entry in entries.OrderBy(item => item.CreationTime))
+            {
+                if (!known.Contains(entry.Id) && pending.Add(entry.Id)) Read(entry.Id, token);
+            }
+            known = ids;
+        }
+        catch (Exception e) { Issue(e); Dispose(); eventUnavailable = true; }
+        finally { scanning = false; }
+    }
+    void Changed(UserNotificationListener sender, UserNotificationChangedEventArgs args) => Post(() =>
+    {
+        if (!subscribed || sender != listener) return;
+        uint id = args.UserNotificationId;
+        if (args.ChangeKind == UserNotificationChangedKind.Removed) { pending.Remove(id); Removed?.Invoke(id); }
+        else if (pending.Add(id)) Read(id, generation);
+    });
+    async void Read(uint id, int token)
+    {
+        try
+        {
+            if (listener == null || listener.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed) return;
+            var n = listener.GetNotification(id);
+            if (n == null) return;
+            var app = n.AppInfo?.DisplayInfo;
+            string name = app?.DisplayName ?? T("Уведомление", "Notification"), appid = n.AppInfo?.AppUserModelId ?? "";
+            if (prefs.Excluded(name, appid)) return;
+            var visual = n.Notification?.Visual;
+            var binding = visual?.GetBinding(KnownNotificationBindings.ToastGeneric)
+                ?? visual?.Bindings.FirstOrDefault();
+            var text = prefs.Private ? [] : binding?.GetTextElements().Select(elem => (elem.Text ?? "").Trim()).Where(s => s.Length > 0).ToArray() ?? [];
+            string title = text.FirstOrDefault() ?? name;
+            string detail = string.Join(" · ", text.Skip(1));
+            ImageSource? icon = null;
+            try { icon = (await Images.Load(app?.GetLogo(new Windows.Foundation.Size(64, 64))))?.Image; }
+            catch (Exception e) { Issue(e); }
+            if (token == generation && pending.Contains(id) && prefs.Toasts && !prefs.Excluded(name, appid) &&
+                listener?.GetAccessStatus() == UserNotificationListenerAccessStatus.Allowed)
+                Received?.Invoke(new("bell", title, detail, -1, id, name, appid, n.CreationTime.LocalDateTime.ToString("HH:mm"), icon));
+        }
+        catch (Exception e) { Issue(e); }
+        finally { if (token == generation) pending.Remove(id); }
+    }
+    public void Dismiss(uint id) => Safely(() => { if (listener?.GetAccessStatus() == UserNotificationListenerAccessStatus.Allowed) listener.RemoveNotification(id); });
+    public void Dispose()
+    {
+        generation++;
+        if (subscribed && listener != null) Safely(() => listener.NotificationChanged -= Changed);
+        scan?.Stop(); scan = null; known = null;
+        subscribed = false; listener = null; pending.Clear();
+    }
+}
+
+internal sealed class BannerQueue
+{
+    readonly Queue<Notice> queue = new();
+    readonly Timer expiry;
+    readonly Preferences prefs;
+    internal Notice? Active { get; private set; }
+    public event Action? Changed;
+    public BannerQueue(Preferences p) { prefs = p; expiry = Pulse(1000, Next, true); }
+    public void Push(Notice n)
+    {
+        if (n.Toast && (Active?.Id == n.Id || queue.Any(q => q.Id == n.Id))) return;
+        if (Active != null && (Active.Toast || Active.Icon == "alarm") && n.Icon != "alarm")
+        {
+            if (n.Toast) { if (queue.Count >= 32) queue.Dequeue(); queue.Enqueue(n); }
+            return;
+        }
+        if (Active?.Toast == true) queue.Enqueue(Active);
+        Show(n);
+    }
+    void Show(Notice? n)
+    {
+        expiry.Stop();
+        Active = n;
+        if (n != null)
+        {
+            expiry.Interval = TimeSpan.FromSeconds(n.Toast ? prefs.Seconds : n.Icon == "alarm" ? 6 : 1.75);
+            expiry.Start();
+        }
+        Changed?.Invoke();
+    }
+    public void Next() => Show(queue.TryDequeue(out var n) ? n : null);
+    public void Remove(uint id)
+    {
+        int count = queue.Count;
+        while (count-- > 0) { var n = queue.Dequeue(); if (n.Id != id) queue.Enqueue(n); }
+        if (Active?.Id == id) Next();
+    }
+    public void Clear() { queue.Clear(); Show(null); }
+}
