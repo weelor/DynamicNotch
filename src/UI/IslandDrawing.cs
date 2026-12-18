@@ -71,18 +71,18 @@ internal sealed partial class IslandView
         if (Music.Art != null) Image(Music.Art, x, y, size, size * .2);
         else { Box(glass, x, y, size, size, size * .2); Symbols.Draw(dc, "music", x + size * .5, y + size * .5, size * .55, accent); }
     }
-    void Wave(double x, double y, double max)
+    void Wave(double x, double y, double max, double scale = 1)
     {
         if (!P.Spectrum) { Symbols.Draw(dc, "music", x, y, 18, accent); return; }
         for (int i = 0; i < 7; i++)
         {
             double h = 3 + bars[i] * (max - 3);
-            double u = x + (i - 3) * 4.55;
-            if (P.Style == 1) Dot(accent, u, y - h * .42 + max * .14, 1.7);
+            double u = x + (i - 3) * 4.55 * scale;
+            if (P.Style == 1) Dot(accent, u, y - h * .42 + max * .14, 1.7 * scale);
             else
             {
                 double offset = P.Style == 2 ? (max - h) * .5 : 0;
-                Box(accent, u - 1.42, y - h / 2 + offset, 2.84, h, 1.4);
+                Box(accent, u - 1.42 * scale, y - h / 2 + offset, 2.84 * scale, h, 1.4 * scale);
             }
         }
     }
@@ -123,7 +123,7 @@ internal sealed partial class IslandView
         }
         context.DrawGeometry(baseBrush, null, outline);
         context.PushClip(outline);
-        if (P.CoverGlow && state == "music" && Music.Blur != null)
+        if (P.CoverGlow && ShowsPlayer && Music.Blur != null)
         {
             context.PushOpacity(.39 * fade);
             context.DrawImage(Music.Blur, new(x, y, w, h)); context.Pop();
@@ -137,6 +137,7 @@ internal sealed partial class IslandView
             switch (state)
             {
                 case "compact": Compact(); break;
+                case "preview": HoverPreview(); break;
                 case "notice": if (app.Banners.Active is Notice n) Banner(n); break;
                 default:
                     if (state == "music") { if (Music.Present) NowPlaying(); else Home(); }
@@ -192,17 +193,53 @@ internal sealed partial class IslandView
         Button("pin", "pin", tw - 78, y, P.Pinned ? blue : muted, 18, 34, P.Pinned);
         Button("settings", "settings", tw - 36, y, muted, 21);
     }
-    void Mixer(double y, double right)
+    void Mixer(double y, double right, double left = 35)
     {
-        Button("mute", Sound.Muted ? "mute" : "volume", 35, y, muted, 19, 30, false, Sound.Available);
-        Bar("volume", 58, y, right - 58, Sound.Muted ? 0 : Sound.Volume, muted, Sound.Available);
+        Button("mute", Sound.Muted ? "mute" : "volume", left, y, muted, 19, 30, false, Sound.Available);
+        Bar("volume", left + 23, y, right - left - 23, Sound.Muted ? 0 : Sound.Volume, muted, Sound.Available);
+    }
+    string CalendarDate(DateTime now)
+    {
+        var date = now.ToString(English ? "dddd, MMM d" : "dddd, d MMMM", CultureInfo.GetCultureInfo(English ? "en-US" : "ru-RU"));
+        return char.ToUpper(date[0]) + date[1..];
+    }
+    double PlaybackFraction => seek >= 0 ? seek : Music.Duration > 0 ? Music.Current / Music.Duration : 0;
+    void HoverPreview()
+    {
+        if (!Music.Present)
+        {
+            var now = DateTime.Now;
+            Label(now.ToString("HH:mm"), 21, 26, 25, white, 120, true);
+            Label(CalendarDate(now), 22, 53, 12.5, muted, tw - 208);
+            if (P.Mic && Sound.MicActive) Dot(Sound.MicMuted ? pink : orange, 101, 28, 3.5);
+            Mixer(40, tw - 23, tw - 166);
+            return;
+        }
+
+        Cover(18, 13, 46);
+        Label(Music.Title, 77, 24, 16, white, tw - 218, true);
+        double artistX = 77;
+        if (P.Spectrum)
+        {
+            Wave(87, 47, 14, .67);
+            artistX += 28;
+        }
+        Label(Music.Artist, artistX, 46, 13, muted, tw - 141 - artistX);
+        Button("prev", "prev", tw - 116, 36, white, 20, 34, false, Music.CanBack);
+        Button("play", Music.Playing ? "pause" : "play", tw - 74, 36, white, 23, 40, true, Music.CanPause);
+        Button("next", "next", tw - 32, 36, white, 20, 34, false, Music.CanNext);
+
+        var value = PlaybackFraction;
+        double inset = Music.Duration >= 3600 ? 79 : 60;
+        Label(Time(value * Music.Duration), 20, 75, 11.5, muted, inset - 24);
+        Bar("seek", inset, 76, tw - 2 * inset, value, white, Music.CanSeek);
+        Label(Music.Duration > 0 ? Time(Music.Duration) : "—", tw - 20, 75, 11.5, muted, inset - 24, false, 2);
     }
     void Home()
     {
         var now = DateTime.Now;
-        var date = now.ToString(English ? "dddd, MMM d" : "dddd, d MMMM", CultureInfo.GetCultureInfo(English ? "en-US" : "ru-RU"));
         Label(now.ToString("HH:mm"), 24, 46, 43, white, 174, true);
-        Label(char.ToUpper(date[0]) + date[1..], 27, 82, 13, muted, 212);
+        Label(CalendarDate(now), 27, 82, 13, muted, 212);
         if (P.Mic && Sound.HasMic)
         {
             Button("mic", Sound.MicMuted ? "micoff" : "mic", tw - 49, 54, Sound.MicMuted ? pink : Sound.MicActive ? orange : muted, 22, 44, true);
@@ -216,7 +253,7 @@ internal sealed partial class IslandView
         Label(Music.Title, 116, 45, 19, white, tw - 174, true);
         Label(Music.Artist, 116, 72, 14, muted, tw - 145);
         Wave(tw - 38, 44, 21);
-        var value = seek >= 0 ? seek : Music.Duration > 0 ? Music.Current / Music.Duration : 0;
+        var value = PlaybackFraction;
         Bar("seek", 25, 116, tw - 50, value, white, Music.CanSeek);
         Label(Time(value * Music.Duration), 25, 132, 11.5, muted, 80);
         Label(Music.Duration > 0 ? Time(Music.Duration) : "—", tw - 25, 132, 11.5, muted, 80, false, 2);

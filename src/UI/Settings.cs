@@ -70,7 +70,7 @@ internal sealed partial class Settings : Window
         Add(brand, new Image { Source = new BitmapImage(new Uri("pack://application:,,,/DynamicNotch;component/Assets/Logo.png")), Height = 44, Width = 44 });
         var identity = new StackPanel { Margin = new(8, 1, 0, 0) };
         Add(identity, Text("Dynamic Notch", 16, Dark, true));
-        Add(identity, Text("Windows 11   ·   1.0", 12, Grey));
+        Add(identity, Text($"Windows 11   ·   {typeof(App).Assembly.GetName().Version?.ToString(3)}", 12, Grey));
         Add(brand, identity, 1);
         DockPanel.SetDock(brand, Dock.Top); Add(navDock, brand);
         var stamp = Text(Launch.Packaged ? "MSIX   /   x64" : "Portable   /   x64", 12, Grey);

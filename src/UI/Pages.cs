@@ -9,7 +9,7 @@ internal sealed partial class Settings
         Preview(); Group();
         if (Launch.Packaged) PackagedStartup();
         else Switch(T("Запускать при входе в Windows", "Launch at sign-in"), Launch.Auto, v => Launch.Auto = v);
-        Switch(T("Раскрывать при наведении", "Expand on hover"), P.Hover, v => P.Hover = v);
+        Switch(T("Мини-панель при наведении", "Compact preview on hover"), P.Hover, v => P.Hover = v);
         Switch(T("Скрывать в полноэкранном режиме", "Hide in fullscreen"), P.HideFull, v => P.HideFull = v);
         Group();
         var monitors = Forms.Screen.AllScreens;

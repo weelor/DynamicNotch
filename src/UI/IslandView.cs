@@ -25,17 +25,24 @@ internal sealed partial class IslandView : FrameworkElement
     internal bool Manual;
     internal bool Adjusting => down == "volume" || Environment.TickCount64 < volumeUntil;
     internal bool NeedsStats => state == "stats";
-    internal bool NeedsSeconds => state == "music" && Music.Playing;
-    internal bool NeedsTime => NeedsSeconds || state == "music" && !Music.Present || state == "compact" && (!Music.Present && P.Idle == 0 || C.Live) || state == "timer";
-    bool Expand => P.Pinned || Manual || over || holding;
+    bool ShowsPlayer => state is "music" or "preview";
+    internal bool NeedsSeconds => ShowsPlayer && Music.Playing;
+    internal bool NeedsTime => NeedsSeconds || ShowsPlayer && !Music.Present || state == "compact" && (!Music.Present && P.Idle == 0 || C.Live) || state == "timer";
+    bool Expanded => P.Pinned || Manual || holding;
     int fileIndex;
     public IslandView(App owner)
     {
         app = owner;
         AllowDrop = true; Focusable = false;
-        hover = Pulse(135, () => { if (P.Hover) { over = true; app.Refresh(); } }, true);
+        hover = Pulse(135, () =>
+        {
+            if (!P.Hover || Expanded || state != "compact") return;
+            page = "music";
+            over = true;
+            app.Refresh();
+        }, true);
         leave = Pulse(290, Collapse, true);
-        MouseEnter += (_, _) => { leave.Stop(); if (!Expand && state != "notice" && P.Hover) hover.Restart(); };
+        MouseEnter += (_, _) => { leave.Stop(); if (state == "compact" && P.Hover) hover.Restart(); };
         MouseLeave += (_, _) => { hover.Stop(); hot = ""; if (!IsMouseCaptured) leave.Restart(); InvalidateVisual(); };
         MouseMove += Move;
         MouseLeftButtonDown += Down; MouseLeftButtonUp += Up;
@@ -54,7 +61,7 @@ internal sealed partial class IslandView : FrameworkElement
     internal void Toggle()
     {
         if (P.Pinned) app.Pin();
-        else { Manual = !Expand; over = false; hover.Stop(); }
+        else { Manual = !Expanded; over = false; hover.Stop(); }
     }
     public bool Inside(Point point) => outline?.FillContains(point) == true;
     protected override HitTestResult? HitTestCore(PointHitTestParameters p) => Inside(p.HitPoint) ? new PointHitTestResult(this, p.HitPoint) : null;
@@ -184,12 +191,16 @@ internal sealed partial class IslandView : FrameworkElement
     {
         if (!P.Clocks && page == "timer" || !P.Stats && page == "stats" || !P.Files && page == "folder") page = "music";
         var n = app.Banners.Active;
-        string next = n != null ? "notice" : Expand ? page : "compact";
+        // Hover never opens the full widget deck. Explicit actions and drops still do.
+        if (!P.Hover) over = false;
+        string next = n != null ? "notice" : Expanded ? page : over ? "preview" : "compact";
         bool idle = !Music.Present && !C.Live && !(P.Mic && Sound.MicActive);
         (tw, th) = next switch
         {
             "compact" when idle && P.Idle == 2 => (96d, 5d),
             "compact" => (P.Width, P.Height),
+            "preview" when Music.Present => (408d, 96d),
+            "preview" => (Math.Max(366, P.Width), 80d),
             "notice" when n!.Toast => (Math.Max(400, P.Width), P.Private ? 82d : 116d),
             "notice" => (Math.Max(n!.Value >= 0 ? 318 : n.Detail.Length > 0 ? 310 : 238, P.Width), n.Detail.Length > 0 ? 76d : 60d),
             "music" when Music.Present => (Math.Max(408, P.Width + 24), 246d),
@@ -202,7 +213,7 @@ internal sealed partial class IslandView : FrameworkElement
         tr = Math.Min(th / 2, P.Radius * (next == "compact" ? 1 : 1.55));
         string signature = next == "notice" ? next + n!.Icon + n.Id : next;
         var track = Music.Present ? Music.Title + Music.Artist : "";
-        if (signature != lastState || track != lastTrack && (next == "music" || next == "compact"))
+        if (signature != lastState || track != lastTrack && next is ("music" or "preview" or "compact"))
         {
             if (state == "notice") texts.Clear();
             previous = state == "notice" && P.Private ? null : content; fade = initialized && P.Motion ? 0 : 1; hot = "";
@@ -223,7 +234,7 @@ internal sealed partial class IslandView : FrameworkElement
         subscribed = false; leave.Stop(); hover.Stop(); Manual = over = holding = false;
         hot = down = ""; previous = content = null; initialized = false;
     }
-    internal void OnSignal() { if (state is "music" or "compact") Animate(); }
+    internal void OnSignal() { if (ShowsPlayer || state == "compact") Animate(); }
     void Animate()
     {
         if (subscribed || !IsVisible) return;
@@ -235,7 +246,7 @@ internal sealed partial class IslandView : FrameworkElement
     {
         var now = Stopwatch.GetTimestamp();
         double real = (now - lastFrame) / (double)Stopwatch.Frequency;
-        bool spectrum = Music.Present && Music.Playing && P.Spectrum && Sound.Capturing && state is "compact" or "music";
+        bool spectrum = Music.Present && Music.Playing && P.Spectrum && Sound.Capturing && (ShowsPlayer || state == "compact");
         if (P.Eco && fade >= 1 && real < .029 && spectrum && down == "") return;
         lastFrame = now;
         double dt = Math.Min(.05, real) * P.Speed;

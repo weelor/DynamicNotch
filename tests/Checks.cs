@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -55,6 +56,26 @@ internal class Checks
         c.Clock.Start(); Check(c.Finish() && !c.Finish(), "timer finishes once");
         new Preferences().Save();
     }
+    static async Task CheckHover(App app, IslandView panel, bool snapshot)
+    {
+        if (panel.Manual) { app.Key(1); await Task.Delay(700); }
+        double x = panel.ActualWidth / 2;
+        double gap = app.P.Offset;
+        bool media = app.Music.Present;
+        double expected = media ? 96 : 80;
+        void MouseEvent(RoutedEvent kind) => panel.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) { RoutedEvent = kind });
+        MouseEvent(Mouse.MouseEnterEvent);
+        await Task.Delay(760);
+        Check(panel.Inside(new(x, gap + expected - 1)) && !panel.Inside(new(x, gap + expected + 1)),
+            $"hover height {expected}, media={media}");
+        if (snapshot) Snapshot(panel, media ? "hover-player" : "hover-clock");
+        panel.Invoke("surface");
+        await Task.Delay(600);
+        Check(panel.Inside(new(x, gap + (media ? 240 : 190))), "click opens full panel from preview");
+        MouseEvent(Mouse.MouseLeaveEvent);
+        await Task.Delay(950);
+        Check(!panel.Inside(new(x, gap + app.P.Height + 1)), "pointer leave collapses panel");
+    }
     static async Task MediaTest(App app, IslandView panel)
     {
         if (app.Music.Present || !app.Audio.Available) { Console.WriteLine("SKIP dedicated media test"); return; }
@@ -87,6 +108,7 @@ internal class Checks
         {
             Check(app.Music.Playing && app.Music.Duration > 24 && app.Music.Art != null, "real SMTC metadata, cover and timeline");
             Check(app.Audio.Capturing && app.Audio.Analysis.Fresh, "WASAPI packets on a silent stream");
+            await CheckHover(app, panel, true);
             panel.Invoke("music"); await Task.Delay(550); Snapshot(panel, "music");
             if (app.Music.CanSeek)
             {
@@ -145,6 +167,23 @@ internal class Checks
                 var outHit = WindowFromPoint(new() { X = (int)point.X - 192, Y = (int)point.Y + 145 });
                 Console.WriteLine($"Expected {h}, actual {under}, outside {outHit}"); Check(under == h && outHit != h, "Windows hit-through");
                 if (!app.Music.Present) Snapshot(panel, "compact");
+                await CheckHover(app, panel, !app.Music.Present || args.Contains("--snapshot-hover"));
+                if (args.Contains("--hover-only"))
+                {
+                    if (app.Music.Present)
+                    {
+                        // Detach only this test client. Do not send commands to the user's player.
+                        app.Music.Enable(false);
+                        await Task.Delay(550);
+                        await CheckHover(app, panel, true);
+                    }
+                    app.P.Hover = false;
+                    panel.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) { RoutedEvent = Mouse.MouseEnterEvent });
+                    await Task.Delay(600);
+                    Check(!panel.Inside(new(center, 60)), "hover disabled");
+                    result = 0;
+                    return;
+                }
                 app.Banners.Push(new("volume", "", Value: .52));
                 await Task.Delay(450);
                 Check(panel.Inside(new(center + 130, 25)), "system banner expansion");
@@ -196,6 +235,7 @@ internal class Checks
                 Check(true, "settings render, 8 pages in 2 languages");
                 app.Options!.Close();
                 app.P.Island = true; app.P.Motion = true;
+                await CheckHover(app, panel, false);
                 app.Key(1);
                 await Task.Delay(850);
                 Check(!panel.Inside(new(center, 2)) && panel.Inside(new(center, 25)), "floating gap");
