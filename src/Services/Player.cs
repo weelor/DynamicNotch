@@ -10,7 +10,9 @@ internal sealed class Player : IDisposable
 {
     Manager? manager;
     Session? session;
-    int revision;
+    readonly Artwork artwork = new();
+    public CoverState CoverStatus { get; private set; }
+    public bool CanRefresh => session != null && enabled && !artwork.Busy;
     bool enabled, busy;
     public event Action? Changed;
     public string Title = "", Artist = "";
@@ -52,7 +54,8 @@ internal sealed class Player : IDisposable
             Safely(() => session.PlaybackInfoChanged -= Playback);
             Safely(() => session.TimelinePropertiesChanged -= Timeline);
         }
-        session = next; revision++;
+        artwork.Cancel();
+        session = next; CoverStatus = CoverState.None;
         Title = Artist = ""; Playing = false; Art = Blur = null; Accent = Images.Default; Duration = 0;
         if (next != null)
         {
@@ -64,7 +67,13 @@ internal sealed class Player : IDisposable
         else Changed?.Invoke();
     }
     void Metadata(Session sender, MediaPropertiesChangedEventArgs args) => Post(() => { if (sender == session) ReadMeta(); });
-    void Playback(Session sender, PlaybackInfoChangedEventArgs args) => Post(() => { if (sender == session) Update(); });
+    void Playback(Session sender, PlaybackInfoChangedEventArgs args) => Post(() =>
+    {
+        if (sender != session) return;
+        bool resumed = !Playing;
+        Update();
+        if (resumed && Playing && CanRefresh && CoverStatus != CoverState.Ready) ReadMeta();
+    });
     void Timeline(Session sender, TimelinePropertiesChangedEventArgs args) => Post(() => { if (sender == session) Update(); });
     void Update()
     {
@@ -98,21 +107,37 @@ internal sealed class Player : IDisposable
         if (Stamp.Year < 2000 || Stamp > DateTimeOffset.UtcNow) Stamp = DateTimeOffset.UtcNow;
         Changed?.Invoke();
     }
-    async void ReadMeta()
+    internal async void ReadMeta()
     {
-        int token = ++revision;
+        var source = session;
+        if (source == null || !enabled) return;
         try
         {
-            var item = await session!.TryGetMediaPropertiesAsync();
-            if (token != revision || item == null) return;
-            var art = await Images.Load(item.Thumbnail);
-            if (token != revision) return;
-            Title = item.Title ?? "";
-            Artist = string.IsNullOrEmpty(item.Artist) ? item.AlbumArtist ?? "" : item.Artist;
-            Art = art?.Image; Accent = art?.Accent ?? Images.Default; Blur = art?.Blur;
-            Update();
+            await artwork.Refresh(async token =>
+            {
+                var item = await source.TryGetMediaPropertiesAsync().AsTask(token).WaitAsync(TimeSpan.FromSeconds(4), token);
+                if (item == null) return null;
+                var artist = string.IsNullOrEmpty(item.Artist) ? item.AlbumArtist ?? "" : item.Artist;
+                var key = new TrackKey(source.SourceAppUserModelId ?? "", item.Title ?? "", artist, item.AlbumTitle ?? "");
+                var art = await Images.Load(item.Thumbnail, token);
+                return (key, art);
+            }, (key, art, state) =>
+            {
+                Title = key.Title; Artist = key.Artist;
+                CoverStatus = state;
+                Art = art?.Image; Accent = art?.Accent ?? Images.Default; Blur = art?.Blur;
+                Update();
+            });
         }
         catch (Exception e) { Issue(e); }
+        finally
+        {
+            if (source == session && !artwork.Busy)
+            {
+                if (CoverStatus == CoverState.Waiting) CoverStatus = CoverState.Missing;
+                Changed?.Invoke();
+            }
+        }
     }
     public async void Command(string button, double ratio = 0)
     {
@@ -142,6 +167,7 @@ internal sealed class Player : IDisposable
     public void Dispose()
     {
         enabled = false;
+        artwork.Clear();
         if (manager != null)
         {
             Safely(() => manager.CurrentSessionChanged -= Selected);
@@ -155,18 +181,21 @@ internal sealed class Player : IDisposable
 internal record Images(BitmapSource Image, Color Accent, BitmapSource Blur)
 {
     public static Color Default => Color.FromRgb(153, 196, 255);
-    public static async Task<Images?> Load(IRandomAccessStreamReference? source)
+    public static async Task<Images?> Load(IRandomAccessStreamReference? source, CancellationToken token = default)
     {
         if (source == null) return null;
         try
         {
-            using var stream = await source.OpenReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(4));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(4));
+            using var stream = await source.OpenReadAsync().AsTask(timeout.Token).WaitAsync(timeout.Token);
             if (stream.Size is 0 or > 16777216) return null;
             using var data = stream.AsStreamForRead();
             using var memory = new MemoryStream();
-            await data.CopyToAsync(memory);
-            return await Task.Run(() => Decode(memory));
+            await data.CopyToAsync(memory, timeout.Token);
+            return await Task.Run(() => Decode(memory), timeout.Token);
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception e) { Issue(e); return null; }
     }
     static Images Decode(Stream data)
@@ -205,6 +234,14 @@ internal record Images(BitmapSource Image, Color Accent, BitmapSource Blur)
         }
         var texture = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, blur, w * 4);
         texture.Freeze();
-        return new(bitmap, color, texture);
+        // Detach cached pixels from the original encoded stream.
+        if (bitmap.PixelHeight > 448) return new(bitmap, color, texture);
+        var pixels = new FormatConvertedBitmap(bitmap, PixelFormats.Pbgra32, null, 0);
+        int stride = pixels.PixelWidth * 4;
+        byte[] copy = new byte[stride * pixels.PixelHeight];
+        pixels.CopyPixels(copy, stride, 0);
+        var detached = BitmapSource.Create(pixels.PixelWidth, pixels.PixelHeight, 96, 96, pixels.Format, null, copy, stride);
+        detached.Freeze();
+        return new(detached, color, texture);
     }
 }

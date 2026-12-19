@@ -66,7 +66,8 @@ internal sealed class App : Application
         Feed.Received += n => { if (!locked && Screens.Any(w => w.IsVisible)) Banners.Push(n); };
         Feed.Removed += Banners.Remove;
         Banners.Changed += Refresh;
-        Audio.Changed += AudioChanged; Music.Changed += Refresh;
+        Audio.Changed += AudioChanged;
+        Music.Changed += () => { Refresh(); Options?.RefreshCoverStatus(); };
         Audio.Signal += () => { foreach (var w in Screens) w.Panel.OnSignal(); };
         icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         tray = new() { Icon = icon, Visible = true, Text = "Dynamic Notch" };

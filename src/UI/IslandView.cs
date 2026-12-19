@@ -15,6 +15,8 @@ internal sealed partial class IslandView : FrameworkElement
     double seek = -1;
     string page = "music", state = "", hot = "", down = "", lastState = "";
     string? lastTrack;
+    bool hadArt;
+    double coverFade = 1;
     bool subscribed, initialized, over, holding;
     long lastFrame, volumeUntil;
     Point pressed;
@@ -213,6 +215,9 @@ internal sealed partial class IslandView : FrameworkElement
         tr = Math.Min(th / 2, P.Radius * (next == "compact" ? 1 : 1.55));
         string signature = next == "notice" ? next + n!.Icon + n.Id : next;
         var track = Music.Present ? Music.Title + Music.Artist : "";
+        if (!initialized || !P.Motion || Music.Art == null || track != lastTrack) coverFade = 1;
+        else if (!hadArt) coverFade = 0;
+        hadArt = Music.Art != null;
         if (signature != lastState || track != lastTrack && next is ("music" or "preview" or "compact"))
         {
             if (state == "notice") texts.Clear();
@@ -247,12 +252,14 @@ internal sealed partial class IslandView : FrameworkElement
         var now = Stopwatch.GetTimestamp();
         double real = (now - lastFrame) / (double)Stopwatch.Frequency;
         bool spectrum = Music.Present && Music.Playing && P.Spectrum && Sound.Capturing && (ShowsPlayer || state == "compact");
-        if (P.Eco && fade >= 1 && real < .029 && spectrum && down == "") return;
+        if (P.Eco && fade >= 1 && coverFade >= 1 && real < .029 && spectrum && down == "") return;
         lastFrame = now;
         double dt = Math.Min(.05, real) * P.Speed;
         bool live = width.Advance(tw, dt, P.Bounce) | height.Advance(th, dt, P.Bounce) | top.Advance(ty, dt, P.Bounce) | round.Advance(tr, dt, P.Bounce);
         live |= press.Advance(down != "" ? 1 : 0, dt, .4);
         fade = Math.Min(1, fade + dt * 4.9);
+        coverFade = Math.Min(1, coverFade + dt * 4.9);
+        live |= coverFade < 1;
         glide = Math.Min(1, glide + dt * 2.7);
         hoverAlpha = Math.Min(1, hoverAlpha + dt * 8);
         if (fade == 1) previous = null;

@@ -63,6 +63,80 @@ internal class Checks
         c.Clock.Start(); Check(c.Finish() && !c.Finish(), "timer finishes once");
         new Preferences().Save();
     }
+    static async Task CheckArtwork()
+    {
+        var key = new TrackKey("Chrome", "A", "B", "C");
+        var cover = new Artwork();
+        var bitmap = BitmapSource.Create(32, 32, 96, 96, PixelFormats.Bgra32, null,
+            Enumerable.Repeat((byte)255, 32 * 32 * 4).ToArray(), 32 * 4);
+        bitmap.Freeze();
+        var real = new Images(bitmap, Images.Default, bitmap);
+        Check(!Artwork.IsChromeIcon(bitmap), "ordinary square thumbnail preserved");
+        var chrome = new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
+            Environment.SpecialFolder.LocalApplicationData }
+            .Select(f => Path.Combine(Environment.GetFolderPath(f), @"Google\Chrome\Application\chrome.exe"))
+            .FirstOrDefault(File.Exists);
+        Images? logo = null;
+        if (chrome != null)
+        {
+            using var icon = System.Drawing.Icon.ExtractAssociatedIcon(chrome)!;
+            using var pixels = icon.ToBitmap();
+            using var png = new MemoryStream();
+            pixels.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+            using var input = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            using (var writer = new Windows.Storage.Streams.DataWriter(input))
+            {
+                writer.WriteBytes(png.ToArray());
+                await writer.StoreAsync();
+                writer.DetachStream();
+            }
+            input.Seek(0);
+            logo = await Images.Load(Windows.Storage.Streams.RandomAccessStreamReference.CreateFromStream(input));
+            Check(logo != null && Artwork.IsChromeIcon(logo.Image), "installed Chrome icon recognized after WinRT decode");
+        }
+        else Console.WriteLine("SKIP installed Chrome icon unavailable");
+        int reads = 0;
+        var states = new System.Collections.Generic.List<CoverState>();
+        await cover.Refresh(_ => Task.FromResult<(TrackKey, Images?)?>((key, ++reads == 1 ? logo : real)),
+            (_, _, state) => states.Add(state));
+        Check(reads == 2 && states.SequenceEqual(new[] { CoverState.Waiting, CoverState.Ready }),
+            "delayed artwork replaces missing or browser thumbnail");
+        Check(cover.Find(key) == real && cover.Find(key with { Title = "D" }) == null &&
+            cover.Find(key with { Album = "D" }) == null && cover.Find(key with { Source = "D" }) == null &&
+            cover.Find(key with { Artist = "D" }) == null, "exact source, title, artist and album cache key");
+        CoverState reported = CoverState.None;
+        var fallback = cover.Refresh(_ => Task.FromResult<(TrackKey, Images?)?>((key, null)), (_, art, state) =>
+        {
+            if (art == real) reported = state;
+        });
+        Check(reported == CoverState.Cached, "same track retains valid artwork on missing thumbnail");
+        var delayed = new TaskCompletionSource<(TrackKey, Images?)?>();
+        bool stale = false;
+        var first = cover.Refresh(_ => delayed.Task, (_, _, _) => stale = true);
+        await fallback;
+        for (int i = 0; i < 8; i++)
+        {
+            var other = key with { Title = i.ToString() };
+            await cover.Refresh(_ => Task.FromResult<(TrackKey, Images?)?>((other, real)), (_, _, _) => { });
+        }
+        delayed.SetResult((key, real));
+        await first;
+        Check(!stale && cover.Find(key) == null && !cover.Busy, "late reads ignored and cache limited to eight");
+        if (logo != null)
+        {
+            var other = key with { Source = "Another player" };
+            await cover.Refresh(_ => Task.FromResult<(TrackKey, Images?)?>((other, logo)), (_, _, _) => { });
+            Check(cover.Find(other) == logo, "other apps do not use the Chrome filter");
+        }
+        cover.Clear();
+        Check(cover.Find(key with { Title = "7" }) == null, "cleared artwork cache");
+        reads = 0;
+        await cover.Refresh(_ => Task.FromResult<(TrackKey, Images?)?>((key, logo)),
+            (_, _, state) => { reported = state; reads++; });
+        Check(reads == 5 && !cover.Busy && cover.Find(key) == null &&
+            reported == (logo == null ? CoverState.Missing : CoverState.BrowserIcon),
+            "missing artwork stops after four retries without caching a placeholder");
+    }
     static async Task CheckHover(App app, IslandView panel, bool snapshot)
     {
         if (panel.Manual) { app.Key(1); await Task.Delay(700); }
@@ -223,6 +297,15 @@ internal class Checks
             try
             {
                 await Task.Delay(1500);
+                var artChecks = args.Contains("--fullscreen-only") || args.Contains("--hover-only")
+                    ? Task.CompletedTask : CheckArtwork();
+                if (args.Contains("--cover-only"))
+                {
+                    await artChecks;
+                    Console.WriteLine($"Live session present={app.Music.Present}, artwork={app.Music.CoverStatus}");
+                    result = 0;
+                    return;
+                }
                 CheckKeyboardRegistration(app);
                 var w = app.Screens.First(); var panel = w.Panel;
                 var h = new WindowInteropHelper(w).Handle;
@@ -238,7 +321,7 @@ internal class Checks
                 var outHit = WindowFromPoint(new() { X = (int)point.X - 192, Y = (int)point.Y + 145 });
                 Console.WriteLine($"Expected {h}, actual {under}, outside {outHit}"); Check(under == h && outHit != h, "Windows hit-through");
                 await CheckFullscreen(app, w);
-                if (args.Contains("--fullscreen-only")) { result = 0; return; }
+                if (args.Contains("--fullscreen-only")) { await artChecks; result = 0; return; }
                 if (!app.Music.Present) Snapshot(panel, "compact");
                 await CheckHover(app, panel, !app.Music.Present || args.Contains("--snapshot-hover"));
                 if (args.Contains("--hover-only"))
@@ -254,6 +337,7 @@ internal class Checks
                     panel.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) { RoutedEvent = Mouse.MouseEnterEvent });
                     await Task.Delay(600);
                     Check(!panel.Inside(new(center, 60)), "hover disabled");
+                    await artChecks;
                     result = 0;
                     return;
                 }
@@ -287,7 +371,8 @@ internal class Checks
                 Check(app.Timekeeper.Watch.ElapsedMilliseconds >= 200, "stopwatch controls");
                 panel.Invoke("watchReset");
                 panel.Invoke("stats");
-                await Task.Delay(2300);
+                // CPU needs a second sample. Opening PDH counters can slow the first one.
+                for (int wait = 0; wait < 40 && app.Metrics.Cpu < 0; wait++) await Task.Delay(200);
                 Console.WriteLine($"CPU {app.Metrics.Cpu:P1} GPU {app.Metrics.Gpu:P1} RAM {app.Metrics.Ram:P1}");
                 Check(app.Metrics.Ram > 0 && app.Metrics.Cpu >= 0, "live system measurements");
                 Snapshot(panel, "stats");
@@ -322,6 +407,8 @@ internal class Checks
                 app.Key(1);
                 await Task.Delay(850);
                 Check(!panel.Inside(new(center, 2)) && panel.Inside(new(center, 25)), "floating gap");
+                await artChecks;
+                Console.WriteLine($"Live session present={app.Music.Present}, artwork={app.Music.CoverStatus}");
                 result = 0;
             }
             catch (Exception e) { Console.Error.WriteLine(e); }

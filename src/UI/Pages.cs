@@ -88,6 +88,22 @@ internal sealed partial class Settings
     {
         Group();
         Switch(T("Системный плеер", "System media player"), P.Media, v => P.Media = v, "GSMTC");
+        var reload = Click(T("Обновить", "Refresh"), () => { app.Music.ReadMeta(); RefreshCoverStatus(); });
+        var status = Row(T("Обложка трека", "Track artwork"), reload, "…")!;
+        refreshStatus = () =>
+        {
+            reload.IsEnabled = app.Music.CanRefresh;
+            status.Text = app.Music.CoverStatus switch
+            {
+                CoverState.Ready => T("Получена от Windows", "Received from Windows"),
+                CoverState.Cached => T("Из памяти для этого трека", "Cached for this track"),
+                CoverState.Waiting => T("Ждём обложку от плеера…", "Waiting for artwork…"),
+                CoverState.BrowserIcon => T("Браузер передал только свой значок", "The browser supplied its own icon"),
+                CoverState.Missing => T("Обложка недоступна", "No artwork available"),
+                _ => T("Нет активного трека", "No active track")
+            };
+        };
+        refreshStatus();
         Switch(T("Фон из обложки", "Artwork backdrop"), P.CoverGlow, v => P.CoverGlow = v);
         Switch(T("Громкость колёсиком мыши", "Mouse wheel volume"), P.Wheel, v => P.Wheel = v);
         Group(T("Визуализатор", "Visualizer"));

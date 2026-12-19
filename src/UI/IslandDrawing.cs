@@ -7,6 +7,13 @@ internal sealed partial class IslandView
         blue = Ink(0x78BAFF), orange = Ink(0xFFAD53), green = Ink(0x60E59F), purple = Ink(0xBB9AFF), pink = Ink(0xFF818D),
         glass = Ink(0xFFFFFF, 23), trackBrush = Ink(0xffffff, 46);
     static readonly Typeface normal = new("Segoe UI Variable Text"), bold = new(new FontFamily("Segoe UI Variable Display"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+    static readonly LinearGradientBrush noteTile = NoteTile();
+    static LinearGradientBrush NoteTile()
+    {
+        var fill = new LinearGradientBrush(Color.FromRgb(66, 84, 121), Color.FromRgb(36, 31, 57), 55);
+        fill.Freeze();
+        return fill;
+    }
     static SolidColorBrush Ink(uint rgb, byte a = 255)
     {
         var b = new SolidColorBrush(Color.FromArgb(a, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)); b.Freeze(); return b;
@@ -68,8 +75,15 @@ internal sealed partial class IslandView
     }
     void Cover(double x, double y, double size)
     {
-        if (Music.Art != null) Image(Music.Art, x, y, size, size * .2);
-        else { Box(glass, x, y, size, size, size * .2); Symbols.Draw(dc, "music", x + size * .5, y + size * .5, size * .55, accent); }
+        if (Music.Art == null || coverFade < 1)
+        {
+            Box(noteTile, x, y, size, size, size * .2);
+            Symbols.Draw(dc, "music", x + size * .5, y + size * .5, size * .55, white);
+        }
+        if (Music.Art == null) return;
+        if (coverFade < 1) dc.PushOpacity(1 - Math.Pow(1 - coverFade, 3));
+        Image(Music.Art, x, y, size, size * .2);
+        if (coverFade < 1) dc.Pop();
     }
     void Wave(double x, double y, double max, double scale = 1)
     {
@@ -125,7 +139,7 @@ internal sealed partial class IslandView
         context.PushClip(outline);
         if (P.CoverGlow && ShowsPlayer && Music.Blur != null)
         {
-            context.PushOpacity(.39 * fade);
+            context.PushOpacity(.39 * fade * coverFade);
             context.DrawImage(Music.Blur, new(x, y, w, h)); context.Pop();
             context.DrawRectangle(new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(185, 0, 0, 0), 90), null, new(x, y, w, h));
         }

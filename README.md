@@ -2,10 +2,11 @@
 
 Панель у верхней границы экрана с управлением музыкой, системными уведомлениями и виджетами. Можно выбрать чёлку Notch или плавающий Island. Интерфейс на русском и английском языках.
 
-**Версия 1.0.3 для Windows 11 x64** · [Скачать EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.0.3/DynamicNotch.exe) · [Скачать полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.0.3/DynamicNotch-1.0.3-win-x64.zip) · [Все версии](https://github.com/weelor/DynamicNotch/releases)
+**Версия 1.0.4 для Windows 11 x64** · [Скачать EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.0.4/DynamicNotch.exe) · [Скачать полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.0.4/DynamicNotch-1.0.4-win-x64.zip) · [Все версии](https://github.com/weelor/DynamicNotch/releases)
 
 | Версия | Что изменилось | Скачать для Windows x64 |
 | --- | --- | --- |
+| [1.0.4](https://github.com/weelor/DynamicNotch/releases/tag/v1.0.4) | Повторная загрузка обложек из Windows, распознавание значка Chrome и кэш в памяти | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.0.4/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.0.4/DynamicNotch-1.0.4-win-x64.zip) |
 | [1.0.3](https://github.com/weelor/DynamicNotch/releases/tag/v1.0.3) | Показ поверх полноэкранных игр и видео. Убраны уведомления Caps Lock | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.0.3/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.0.3/DynamicNotch-1.0.3-win-x64.zip) |
 | [1.0.2](https://github.com/weelor/DynamicNotch/releases/tag/v1.0.2) | Раздельная проверка разрешения на чтение и системного переключателя уведомлений. Время последнего показа карточки | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.0.2/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.0.2/DynamicNotch-1.0.2-win-x64.zip) |
 | [1.0.1](https://github.com/weelor/DynamicNotch/releases/tag/v1.0.1) | Мини-плеер высотой 96 пикселей при масштабе 100%. Полная панель открывается по щелчку | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.0.1/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.0.1/DynamicNotch-1.0.1-win-x64.zip) |
@@ -58,6 +59,18 @@ Get-FileHash .\out\Portable\DynamicNotch.exe, .\out\DynamicNotch.msix -Algorithm
 - **Нагрузка.** Вкладка со столбиками показывает CPU, самый загруженный движок GPU и долю используемой физической памяти. Первые данные появляются через 1–2 секунды. Прочерк означает отсутствие данных. Сбор показателей прекращается при уходе с вкладки.
 - **Микрофон.** На вкладке часов кнопка микрофона переключает системное отключение звука устройства ввода по умолчанию. При активном сеансе захвата точка оранжевая, при заглушённом активном входе красная. Звук микрофона приложение не захватывает. Встроенное отключение звука внутри программы связи и аппаратный выключатель могут не отражаться в системном состоянии.
 - **Полка.** Перетащите файлы или папки из Проводника на чёлку. На вкладке папки потяните имя файла в нужное окно Проводника. Фактическое копирование или перемещение выполняет принимающее приложение по правилам Windows. Крестик убирает ссылку с полки. До 32 путей хранятся только в памяти. Оригиналы остаются на диске до операции в Проводнике. Перетаскивание между процессами с разными уровнями прав может блокироваться Windows.
+
+## Если обложка не загрузилась
+
+Откройте **Ctrl + Alt + O → Музыка → Обложка трека**. Здесь видно, передал ли плеер изображение и нашлась ли обложка в памяти. Если картинка появилась на сайте позже, нажмите **Обновить**. Кнопка доступна после завершения автоматических попыток.
+
+Dynamic Notch получает миниатюру через [медиасессию Windows](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessionmediaproperties.thumbnail). Если изображения нет или распознан стандартный значок Chrome, приложение делает до четырёх повторных запросов к Windows. При смене медиасессии или метаданных предыдущие запросы отменяются. Когда картинка приходит с задержкой, она плавно появляется на месте ноты.
+
+Приложение хранит в памяти до восьми обложек. Для повторного показа должны совпасть приложение, название, исполнитель и альбом. Если исполнитель не указан, обложка не попадает в кэш. Кэш очищается при отключении системного плеера в настройках или выходе из программы. Названия треков не передаются внешним сервисам.
+
+Распознавание значка Chrome основано на расположении цветов и может не сработать для изменённых значков. Если плеер так и не передал картинку и в памяти её нет, останется нота. Для проблем с загрузкой на самом сайте см. [справку Spotify](https://support.spotify.com/us/article/web-player-help/).
+
+![Настройки обложек и визуализатора](previews/Music.png)
 
 ## Уведомления и MSIX
 

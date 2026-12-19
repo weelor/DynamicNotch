@@ -16,7 +16,8 @@ internal sealed partial class Settings : Window
     StackPanel group = null!;
     int page;
     Action? refreshStatus;
-    internal void RefreshNotificationStatus() => refreshStatus?.Invoke();
+    internal void RefreshNotificationStatus() { if (page == 4) refreshStatus?.Invoke(); }
+    internal void RefreshCoverStatus() { if (page == 3) refreshStatus?.Invoke(); }
     static Brush Paint(string hex) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
     static Brush Grey => Paint("#717580");
     static Brush Dark => Paint("#202128");
