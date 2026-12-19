@@ -28,20 +28,26 @@ internal static class Native
         return GetDpiForMonitor(MonitorFromPoint(new() { X = b.X + 1, Y = b.Y + 1 }, 2), 0, out uint dpi, out _) == 0 ? dpi / 96d : 1;
     }
     public static void Overlay(nint h) => SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x08000000 | 0x80);
+    public static void RaiseOverlay(nint h)
+    {
+        const uint noSize = 1, noMove = 2, noActivate = 0x10, noOwnerZOrder = 0x200;
+        SetWindowPos(h, -1, 0, 0, 0, 0, noSize | noMove | noActivate | noOwnerZOrder);
+    }
     public static nint Foreground => GetForegroundWindow();
-    public static bool Covers(Forms.Screen screen)
+    public static System.Drawing.Rectangle ForegroundBounds()
     {
         nint h = GetForegroundWindow();
-        if (h == 0 || IsIconic(h)) return false;
+        if (h == 0 || IsIconic(h)) return default;
         GetWindowThreadProcessId(h, out uint pid);
-        if (pid == Environment.ProcessId) return false;
+        if (pid == Environment.ProcessId) return default;
         var name = new System.Text.StringBuilder(100);
         GetClassName(h, name, 100);
-        if (name.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
-        if (DwmGetWindowAttribute(h, 9, out var r, 16) != 0 && !GetWindowRect(h, out r)) return false;
-        var b = screen.Bounds;
-        return r.Left <= b.Left && r.Top <= b.Top && r.Right >= b.Right && r.Bottom >= b.Bottom;
+        if (name.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return default;
+        return WindowBounds(h);
     }
+    internal static System.Drawing.Rectangle WindowBounds(nint h) =>
+        DwmGetWindowAttribute(h, 9, out var r, 16) == 0 || GetWindowRect(h, out r)
+            ? System.Drawing.Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : default;
 }
 
 internal sealed class Desktop : IDisposable
@@ -53,10 +59,6 @@ internal sealed class Desktop : IDisposable
     [DllImport("user32")] static extern nint RegisterDeviceNotification(nint h, ref DeviceFilter filter, uint flags);
     [DllImport("user32")] static extern bool UnregisterDeviceNotification(nint handle);
     [StructLayout(LayoutKind.Sequential)] struct DeviceFilter { public int size, kind, reserved; public Guid device; public short name; }
-    [DllImport("user32")] static extern short GetKeyState(int key);
-    [StructLayout(LayoutKind.Sequential)] struct Raw { public ushort page, usage; public uint flags; public nint handle; }
-    [DllImport("user32")] static extern bool RegisterRawInputDevices(Raw[] devices, int count, int size);
-    [DllImport("user32")] static extern uint GetRawInputData(nint raw, uint type, nint data, ref uint size, uint header);
     delegate void WinEvent(nint hook, uint ev, nint hwnd, int obj, int child, uint tid, uint time);
     [DllImport("user32")] static extern nint SetWinEventHook(uint low, uint high, nint dll, WinEvent callback, uint pid, uint tid, uint flags);
     [DllImport("user32")] static extern bool UnhookWinEvent(nint hook);
@@ -72,10 +74,9 @@ internal sealed class Desktop : IDisposable
     public Action<Notice>? Notify;
     public Action? Focus, Displays, Resume;
     public Action<int>? Hotkey;
-    bool caps, disposed, monitoring;
+    bool disposed, monitoring;
     int lastBattery = -1, lastAc = -1;
     long lastUsb;
-    readonly nint buffer = Marshal.AllocHGlobal(64);
     static readonly Guid BatterySetting = new("A7AD8041-B45A-4CAE-87A3-EECBB468A9E1");
     static readonly Guid AcSetting = new("5D3E9A59-E9D5-4B00-A6BD-FF34FF516548");
     public Desktop(Preferences prefs)
@@ -86,7 +87,8 @@ internal sealed class Desktop : IDisposable
         delay = Pulse(110, () => Focus?.Invoke(), true);
         callback = (_, ev, h, obj, child, tid, time) =>
         {
-            if (disposed || !p.HideFull || ev == 0x800B && (obj != 0 || child != 0 || h != Native.Foreground)) return;
+            // Both modes need foreground changes. A borderless game may itself become topmost.
+            if (disposed || ev == 0x800B && (obj != 0 || child != 0 || h != Native.Foreground)) return;
             if (!delay.IsEnabled) delay.Start();
         };
         foreground = SetWinEventHook(3, 3, 0, callback, 0, 0, 0);
@@ -107,8 +109,6 @@ internal sealed class Desktop : IDisposable
         Guid bat = BatterySetting, plug = AcSetting;
         battery = RegisterPowerSettingNotification(source.Handle, ref bat, 0);
         ac = RegisterPowerSettingNotification(source.Handle, ref plug, 0);
-        caps = (GetKeyState(20) & 1) != 0;
-        RegisterRawInputDevices([new() { page = 1, usage = 6, flags = 0x100, handle = source.Handle }], 1, Marshal.SizeOf<Raw>());
         Safely(() => bluetooth = Watch(BluetoothDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected)));
         Safely(() => le = Watch(BluetoothLEDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected)));
         _ = Task.Run(() =>
@@ -165,19 +165,6 @@ internal sealed class Desktop : IDisposable
                     lastAc = n;
                 }
                 break;
-            case 0xff:
-                // Read only the Caps Lock break event. No keyboard data is retained.
-                uint size = 64;
-                if (GetRawInputData(lp, 0x10000003, buffer, ref size, 24) == 40 && Marshal.ReadInt16(buffer, 30) == 20 &&
-                   (Marshal.ReadInt16(buffer, 26) & 1) != 0)
-                {
-                    bool next = (GetKeyState(20) & 1) != 0;
-                    if (next != caps) Notify?.Invoke(new("caps", "Caps Lock", next ? T("Включён", "On") : T("Выключен", "Off")));
-                    caps = next;
-                }
-                Marshal.WriteInt64(buffer, 24, 0);
-                Marshal.WriteInt64(buffer, 32, 0);
-                break;
         }
         return 0;
     }
@@ -205,7 +192,6 @@ internal sealed class Desktop : IDisposable
         if (usb != 0) UnregisterDeviceNotification(usb);
         if (battery != 0) UnregisterPowerSettingNotification(battery);
         if (ac != 0) UnregisterPowerSettingNotification(ac);
-        RegisterRawInputDevices([new() { page = 1, usage = 6, flags = 1 }], 1, Marshal.SizeOf<Raw>());
         ready.Clear();
         foreach (var d in new[] { bluetooth, le }) if (d != null) Safely(() => { d.Added -= Added; d.EnumerationCompleted -= Complete; d.Stop(); });
         bluetooth = le = null;
@@ -222,6 +208,5 @@ internal sealed class Desktop : IDisposable
         UnhookWinEvent(foreground); UnhookWinEvent(location);
         for (int i = 1; i <= 3; i++) UnregisterHotKey(source.Handle, i);
         source.RemoveHook(Hook); source.Dispose();
-        Marshal.FreeHGlobal(buffer);
     }
 }

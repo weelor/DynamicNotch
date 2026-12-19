@@ -27,6 +27,9 @@ internal class Checks
         Check(p.Save(), "save");
         p = Preferences.Load();
         Check(p.Width == 380 && p.Island && p.EnglishUI && p.Excluded("ALPHAbet", "") && p.Excluded("", "Some.beta"), "settings and exclusions");
+        Check(!p.HideFull, "fullscreen visibility enabled by default");
+        p.HideFull = true;
+        Check(p.Save() && Preferences.Load().HideFull, "optional fullscreen hiding survives restart");
         Check(Time(3601.7) == "1:00:01" && Time(-2) == "0:00", "clock formatting");
         foreach (int fps in new[] { 60, 120, 144, 165 })
         {
@@ -138,6 +141,69 @@ internal class Checks
     }
     [DllImport("user32")] static extern nint WindowFromPoint(Native.POINT pt);
     [DllImport("user32")] static extern int GetWindowLong(nint h, int index);
+    [StructLayout(LayoutKind.Sequential)]
+    struct InputRegistration { public ushort Page, Usage; public uint Flags; public nint Target; }
+    [DllImport("user32")]
+    static extern uint GetRegisteredRawInputDevices([Out] InputRegistration[] devices, ref uint count, uint size);
+    static void CheckKeyboardRegistration(App app)
+    {
+        var devices = new InputRegistration[16];
+        uint count = (uint)devices.Length;
+        uint read = GetRegisteredRawInputDevices(devices, ref count, (uint)Marshal.SizeOf<InputRegistration>());
+        Check(app.P.SystemEvents && read <= devices.Length &&
+            !devices.Take((int)read).Any(d => d.Page == 1 && d.Usage == 6),
+            "system events enabled without a raw keyboard subscription");
+    }
+    static async Task CheckFullscreen(App app, Overlay w)
+    {
+        // A borderless topmost window covers the monitor. Only a small patch over
+        // the island is opaque, so the test leaves the user's desktop accessible.
+        var b = w.Screen.Bounds;
+        double scale = Native.Scale(w.Screen);
+        var other = new Window
+        {
+            WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+            ShowActivated = false, ShowInTaskbar = false, Topmost = true,
+            AllowsTransparency = true, Background = Brushes.Transparent,
+            Left = b.Left / scale, Top = b.Top / scale, Width = b.Width / scale, Height = b.Height / scale,
+            Content = new System.Windows.Controls.Border
+            {
+                Background = Brushes.Black, Width = 24, Height = 24,
+                VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center
+            }
+        };
+        var island = new WindowInteropHelper(w).Handle;
+        var testWindow = new WindowInteropHelper(other).EnsureHandle();
+        Native.Overlay(testWindow);
+        var point = new Native.POINT { X = b.Left + b.Width / 2, Y = b.Top + (int)(12 * scale) };
+        try
+        {
+            other.Show();
+            Native.SetWindowPos(testWindow, -1, b.Left, b.Top, b.Width, b.Height, 0x10);
+            await Task.Delay(180);
+            var bounds = Native.WindowBounds(testWindow);
+            Check(bounds.Contains(b) && WindowFromPoint(point) == testWindow, "borderless topmost window covers island");
+            var active = Native.Foreground;
+            app.ApplyVisibility(bounds);
+            Check(w.IsVisible && WindowFromPoint(point) == island, "island returns above fullscreen window");
+            Check(Native.Foreground == active && active != island, "fullscreen overlay preserves input focus");
+            app.P.HideFull = true;
+            app.ApplyVisibility(bounds);
+            Check(!w.IsVisible, "optional fullscreen hiding");
+            app.ApplyVisibility(System.Drawing.Rectangle.Empty);
+            Check(w.IsVisible, "island returns after leaving fullscreen");
+            app.P.HideFull = false;
+            app.Sleeping = true;
+            app.ApplyVisibility(bounds);
+            Check(!w.IsVisible, "manual hide still takes precedence");
+        }
+        finally
+        {
+            other.Close();
+            app.P.HideFull = app.Sleeping = false;
+            app.FocusChanged();
+        }
+    }
     [STAThread]
     public static int Main(string[] args)
     {
@@ -157,6 +223,7 @@ internal class Checks
             try
             {
                 await Task.Delay(1500);
+                CheckKeyboardRegistration(app);
                 var w = app.Screens.First(); var panel = w.Panel;
                 var h = new WindowInteropHelper(w).Handle;
                 Console.WriteLine($"Render tier {RenderCapability.Tier >> 16}, audio {app.Audio.Available}, mic {app.Audio.HasMic}, media {app.Music.Present}, hotkeys {app.KeyError}");
@@ -170,6 +237,8 @@ internal class Checks
                 var under = WindowFromPoint(new() { X = (int)point.X, Y = (int)point.Y });
                 var outHit = WindowFromPoint(new() { X = (int)point.X - 192, Y = (int)point.Y + 145 });
                 Console.WriteLine($"Expected {h}, actual {under}, outside {outHit}"); Check(under == h && outHit != h, "Windows hit-through");
+                await CheckFullscreen(app, w);
+                if (args.Contains("--fullscreen-only")) { result = 0; return; }
                 if (!app.Music.Present) Snapshot(panel, "compact");
                 await CheckHover(app, panel, !app.Music.Present || args.Contains("--snapshot-hover"));
                 if (args.Contains("--hover-only"))
@@ -224,7 +293,17 @@ internal class Checks
                 Snapshot(panel, "stats");
                 panel.Invoke("folder"); await Task.Delay(80); Snapshot(panel, "shelf");
                 if (!app.Music.Present) { panel.Invoke("music"); await Task.Delay(100); Snapshot(panel, "clock"); }
-                app.Settings();
+                if (args.Contains("--background"))
+                {
+                    // Render settings outside the desktop without activating a window.
+                    app.Options = new Settings(app)
+                    {
+                        ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual,
+                        Left = SystemParameters.VirtualScreenLeft - 1000, Top = SystemParameters.VirtualScreenTop
+                    };
+                    app.Options.Show();
+                }
+                else app.Settings();
                 await Task.Delay(330);
                 for (int lang = 0; lang < 2; lang++)
                 {

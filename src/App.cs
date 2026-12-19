@@ -100,9 +100,13 @@ internal sealed class App : Application
         foreach (var s in chosen) Screens.Add(new(this, s));
         FocusChanged();
     }
-    internal void FocusChanged()
+    internal void FocusChanged() => ApplyVisibility(Native.ForegroundBounds());
+    internal void ApplyVisibility(System.Drawing.Rectangle foreground)
     {
-        foreach (var w in Screens) w.Visible(!locked && !Sleeping && (!P.HideFull || !Native.Covers(w.Screen)));
+        if (closed) return;
+        bool enabled = !locked && !Sleeping;
+        foreach (var w in Screens)
+            w.UpdateVisibility(enabled, foreground.Contains(w.Screen.Bounds), P.HideFull);
         Refresh();
     }
     internal void Key(int id)

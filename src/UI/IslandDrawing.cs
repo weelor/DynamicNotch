@@ -347,13 +347,13 @@ internal sealed partial class IslandView
             "mic" or "alarm" or "sun" => orange,
             "mute" or "micoff" => pink,
             "battery" or "bolt" => green,
-            "usb" or "caps" => purple,
+            "usb" => purple,
             "bluetooth" or "headphones" => blue,
             _ => white
         };
         double wave = Math.Sin(glide * Math.PI) * (1 - glide);
         double spin = n.Icon switch { "sun" => 90 * (1 - glide), "alarm" => Math.Sin(glide * 19) * 25 * (1 - glide), "bluetooth" => -45 * wave, "mute" => -15 * wave, _ => 0 };
-        double lift = n.Icon switch { "bolt" or "caps" => -10 * wave, "usb" or "headphones" => 9 * wave, "battery" => -5 * wave, _ => 0 };
+        double lift = n.Icon switch { "bolt" => -10 * wave, "usb" or "headphones" => 9 * wave, "battery" => -5 * wave, _ => 0 };
         double zoom = n.Icon switch { "volume" or "mic" => 1 + .4 * wave, "micoff" => 1 - .27 * wave, _ => 1 + wave * .18 };
         dc.PushTransform(new RotateTransform(spin, 36, y));
         Symbols.Draw(dc, n.Icon, 36, y + lift, 24 * zoom, color); dc.Pop();

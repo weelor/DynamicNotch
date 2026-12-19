@@ -10,7 +10,8 @@ internal sealed partial class Settings
         if (Launch.Packaged) PackagedStartup();
         else Switch(T("Запускать при входе в Windows", "Launch at sign-in"), Launch.Auto, v => Launch.Auto = v);
         Switch(T("Мини-панель при наведении", "Compact preview on hover"), P.Hover, v => P.Hover = v);
-        Switch(T("Скрывать в полноэкранном режиме", "Hide in fullscreen"), P.HideFull, v => P.HideFull = v);
+        Switch(T("Показывать поверх игр и видео", "Show over games and videos"), !P.HideFull, v => P.HideFull = !v,
+            T("Если островок не виден, выберите в игре «Окно без рамки».", "If the island is hidden, try borderless windowed mode in the game."));
         Group();
         var monitors = Forms.Screen.AllScreens;
         string[] labels = [T("Основной", "Primary"), T("Все мониторы", "All displays"), .. monitors.Select((s, i) => $"{i + 1}   ·   {s.Bounds.Width} × {s.Bounds.Height}")];
@@ -135,7 +136,7 @@ internal sealed partial class Settings
         Add(group, field);
         Note(T("Укажите названия через запятую. Подходит и часть имени приложения или его идентификатора.", "Enter comma-separated names. Partial app names and IDs also match."));
         Group();
-        Switch(T("Системные события", "System events"), P.SystemEvents, v => P.SystemEvents = v, T("Звук, яркость, устройства, питание и Caps Lock", "Audio, brightness, devices, power and Caps Lock"));
+        Switch(T("Системные события", "System events"), P.SystemEvents, v => P.SystemEvents = v, T("Звук, яркость, устройства и питание", "Audio, brightness, devices and power"));
     }
     void Widgets()
     {

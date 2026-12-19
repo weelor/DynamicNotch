@@ -55,7 +55,7 @@ internal sealed class Preferences
     public bool Motion { get; set; } = true;
     public bool Hover { get; set; } = true;
     public bool Pinned { get; set; }
-    public bool HideFull { get; set; } = true;
+    public bool HideFull { get; set; }
     public string Monitor { get; set; } = "";
     public int Idle { get; set; }
     public bool Media { get; set; } = true;

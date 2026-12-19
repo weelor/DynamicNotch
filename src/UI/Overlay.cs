@@ -34,11 +34,19 @@ internal sealed class Overlay : Window
         var b = Screen.Bounds; int w = (int)Math.Round(Width * scale);
         Native.SetWindowPos(hwnd, -1, b.Left + (b.Width - w) / 2, b.Top, w, (int)Math.Round(Height * scale), 0x10);
     }
-    public void Visible(bool value)
+    internal void UpdateVisibility(bool enabled, bool fullscreen, bool hideFullscreen)
     {
-        if (IsVisible == value) return;
-        if (value) { Show(); Place(); Panel.Refresh(); }
-        else { Hide(); Panel.Stop(); }
+        bool show = enabled && !(fullscreen && hideFullscreen);
+        if (IsVisible != show)
+        {
+            if (show) { Show(); Place(); Panel.Refresh(); }
+            else { Hide(); Panel.Stop(); }
+        }
+        else if (show && fullscreen)
+        {
+            // Restore Z order without toggling visibility or taking keyboard focus.
+            Native.RaiseOverlay(hwnd);
+        }
     }
     nint Messages(nint h, int msg, nint wp, nint lp, ref bool handled)
     {
