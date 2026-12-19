@@ -15,6 +15,8 @@ internal sealed partial class Settings : Window
     readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     StackPanel group = null!;
     int page;
+    Action? refreshStatus;
+    internal void RefreshNotificationStatus() => refreshStatus?.Invoke();
     static Brush Paint(string hex) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
     static Brush Grey => Paint("#717580");
     static Brush Dark => Paint("#202128");
@@ -87,10 +89,12 @@ internal sealed partial class Settings : Window
         scroll.Content = body; Add(container, scroll); body.Margin = new(29, 0, 29, 24);
         MouseLeftButtonDown += (_, e) => { if (e.GetPosition(this).Y < 78 && e.ButtonState == MouseButtonState.Pressed) DragMove(); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+        Activated += (_, _) => refreshStatus?.Invoke();
         Page(0);
     }
     internal void Page(int selected)
     {
+        refreshStatus = null;
         page = selected;
         string[] labels = [T("Основные", "General"), T("Внешний вид", "Appearance"), T("Анимации", "Motion"), T("Музыка", "Music"), T("Уведомления", "Notifications"), T("Виджеты", "Widgets"), T("Горячие клавиши", "Shortcuts"), T("Производительность", "Performance")];
         string[] icons = ["settings", "island", "motion", "music", "bell", "widgets", "keys", "stats"];
@@ -137,7 +141,7 @@ internal sealed partial class Settings : Window
     {
         var t = Text(line, 12.5, Grey); t.Margin = new(4, -3, 4, 14); t.LineHeight = 18; Add(body, t);
     }
-    void Row(string title, FrameworkElement field, string description = "")
+    TextBlock? Row(string title, FrameworkElement field, string description = "")
     {
         if (group.Children.Count > 0) Add(group, new Border { Height = 1, Background = Paint("#EEEEF2") });
         var line = Columns(0, false);
@@ -145,8 +149,10 @@ internal sealed partial class Settings : Window
         field.VerticalAlignment = VerticalAlignment.Center;
         var label = new StackPanel { Margin = new(0, 10, 14, 10), VerticalAlignment = VerticalAlignment.Center };
         Add(label, Text(title, 14));
-        if (description != "") { var d = Text(description, 12, Grey); d.Margin = new(0, 2, 0, 0); Add(label, d); }
+        TextBlock? detail = null;
+        if (description != "") { detail = Text(description, 12, Grey); detail.Margin = new(0, 2, 0, 0); Add(label, detail); }
         Add(line, label); Add(line, field, 1); Add(group, line); AutomationProperties.SetName(field, title);
+        return detail;
     }
     CheckBox Switch(string label, bool value, Action<bool> update, string description = "")
     {

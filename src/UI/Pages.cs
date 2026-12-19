@@ -97,8 +97,9 @@ internal sealed partial class Settings
     void Notifications()
     {
         Group();
+        var openWindows = Click(T("Открыть", "Open"), () => Launch.Open("ms-settings:notifications"));
+        var delivery = Row(T("Уведомления Windows", "Windows notifications"), openWindows, "…")!;
         var b = Click(P.Toasts ? T("Отключить", "Turn off") : T("Разрешить", "Allow"), () => { }, !P.Toasts);
-        b.ToolTip = app.Feed.Status;
         b.Click += async (_, _) =>
         {
             b.IsEnabled = false;
@@ -106,11 +107,26 @@ internal sealed partial class Settings
             else P.Toasts = await app.Feed.Start(true);
             app.Changed(privacy: true); if (page == 4) Page(page);
         };
-        Row(T("Уведомления Windows", "Windows notifications"), b, app.Feed.Status);
-        Row(T("Разрешения Windows", "Windows permissions"), Click(T("Открыть", "Open"), () => Launch.Open("ms-settings:privacy-notifications")));
+        var listener = Row(T("Показывать на островке", "Show on island"), b, "…")!;
+        refreshStatus = () =>
+        {
+            var setting = Notices.WindowsSetting();
+            bool blocked = setting is Windows.UI.Notifications.NotificationSetting.DisabledForUser
+                or Windows.UI.Notifications.NotificationSetting.DisabledByGroupPolicy;
+            delivery.Text = Notices.DeliveryStatus(setting);
+            delivery.Foreground = blocked ? Paint("#A34908") : Grey;
+            openWindows.Background = blocked ? Blue : Paint("#EAEBF0");
+            openWindows.Foreground = blocked ? Brushes.White : Dark;
+            listener.Text = app.Feed.Status;
+            if (P.Toasts && app.Banners.LastShown is DateTime last)
+                listener.Text += "\n" + T("Последний показ в ", "Last displayed at ") + last.ToString("HH:mm:ss");
+            b.ToolTip = listener.Text;
+        };
+        refreshStatus();
+        Row(T("Разрешение на чтение", "Notification access"), Click(T("Открыть", "Open"), () => Launch.Open("ms-settings:privacy-notifications")));
         Switch(T("Скрывать текст и отправителя", "Hide sender and message"), P.Private, v => { P.Private = v; app.Banners.Clear(); });
         Range(T("Время показа", "Display time"), 2, 30, 1, P.Seconds, v => P.Seconds = (int)v, T(" с", " s"));
-        Note(T("Разрешение открывает доступ ко всем системным уведомлениям. Текст остаётся в памяти и не пишется на диск.", "Access covers all Windows notifications. Text stays in memory and is never saved to disk."));
+        Note(T("Островок видит только уведомления центра Windows. В Telegram Desktop выберите системные уведомления. Доступ охватывает все приложения, текст не записывается на диск.", "The island reads Windows Notification Center only. Choose native notifications in Telegram Desktop. Access covers all apps. Text is never saved to disk."));
         if (!Launch.Packaged) Note(T("Если Windows откажет в доступе, используйте MSIX. При недоступности событий программа проверяет список раз в 2 секунды.", "If Windows denies access, install the MSIX. If events are unavailable, the list is checked every two seconds."));
         Group(T("Исключённые приложения", "Blocked apps"));
         var field = new TextBox { Text = P.Blocked, BorderThickness = new(0), Background = Brushes.Transparent, Padding = new(0, 12, 0, 12), FontSize = 14, TextWrapping = TextWrapping.Wrap, MaxLength = 1500 };

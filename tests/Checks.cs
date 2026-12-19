@@ -47,11 +47,15 @@ internal class Checks
         a.Process(new byte[4096], 48000, 2, 16, false);
         Check(a.Bars.All(x => x == 0), "PCM silence");
         var q = new BannerQueue(p);
+        Check(!q.MarkRendered() && q.LastShown == null, "empty queue has no delivery timestamp");
         q.Push(new("bell", "", Id: 41)); q.Push(new("bell", "", Id: 42)); q.Push(new("bell", "", Id: 43));
+        Check(q.MarkRendered() && q.LastShown != null && !q.MarkRendered(), "one timestamp per displayed notification");
         q.Remove(42);
         Check(q.Active?.Id == 41, "queue insertion");
-        q.Next(); Check(q.Active?.Id == 43, "queue removal");
+        q.Next(); Check(q.Active?.Id == 43 && q.MarkRendered(), "queue removal");
         q.Clear();
+        Check(Notices.DeliveryStatus(Windows.UI.Notifications.NotificationSetting.DisabledForUser)
+            != Notices.DeliveryStatus(Windows.UI.Notifications.NotificationSetting.Enabled), "Windows delivery independent from read access");
         var c = new Chrono { Minutes = 0 };
         c.Clock.Start(); Check(c.Finish() && !c.Finish(), "timer finishes once");
         new Preferences().Save();

@@ -330,6 +330,8 @@ internal sealed partial class IslandView
     {
         if (n.Toast)
         {
+            if (IsVisible && app.Banners.MarkRendered() && app.Options != null)
+                Post(() => app.Options?.RefreshNotificationStatus());
             if (n.Logo != null) Image(n.Logo, 21, 19, 39, 10);
             else Symbols.Draw(dc, "bell", 40, 39, 25, blue);
             Label(n.AppName, 73, 24, 12, muted, tw - 180, true);

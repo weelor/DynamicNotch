@@ -20,14 +20,53 @@ internal sealed class Notices(Preferences prefs) : IDisposable
     readonly HashSet<uint> pending = [];
     public event Action<Notice>? Received;
     public event Action<uint>? Removed;
+    // Permission to read Notification Center and Windows allowing apps to post
+    // are independent. Query the delivery switch without sending a notification.
+    internal static NotificationSetting? WindowsSetting()
+    {
+        try
+        {
+            var notifier = Launch.Packaged ? ToastNotificationManager.CreateToastNotifier()
+                : ToastNotificationManager.CreateToastNotifier("DynamicNotch.Notifications");
+            return notifier.Setting;
+        }
+        catch
+        {
+            // Unpackaged desktop processes can return ERROR_NOT_FOUND for their
+            // own unregistered sender ID even when global delivery is enabled.
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\PushNotifications");
+                return key?.GetValue("ToastEnabled") switch
+                {
+                    0 => NotificationSetting.DisabledForUser,
+                    1 => NotificationSetting.Enabled,
+                    _ => null
+                };
+            }
+            catch { return null; }
+        }
+    }
+
+    internal static string DeliveryStatus(NotificationSetting? setting) => setting switch
+    {
+        NotificationSetting.DisabledForUser => T("Выключены для всех приложений. Включите «Уведомления» в параметрах Windows.", "Off for all apps. Turn on Notifications in Windows Settings."),
+        NotificationSetting.DisabledByGroupPolicy => T("Заблокированы политикой Windows.", "Blocked by Windows policy."),
+        NotificationSetting.Enabled => T("Общий переключатель включён. Проверьте нужные приложения в списке Windows.", "The main switch is on. Check individual apps in Windows Settings."),
+        _ => T("Проверьте общий переключатель и нужные приложения в параметрах Windows.", "Check the main switch and individual apps in Windows Settings.")
+    };
+
     public string Status
     {
         get
         {
             try
             {
-                if (scan != null) return T("Проверка каждые 2 с", "Checking every 2 s");
-                if (subscribed) return T("Подключено", "Connected");
+                if (listener?.GetAccessStatus() == UserNotificationListenerAccessStatus.Denied)
+                    return T("Доступ отозван в Windows", "Access revoked in Windows");
+                if (scan != null) return T("Есть доступ · Проверка каждые 2 с", "Access granted · Checking every 2 s");
+                if (subscribed) return T("Есть доступ · События Windows", "Access granted · Windows events");
                 if (eventUnavailable) return T("Windows не дала доступ", "Access unavailable");
                 if (!Launch.Packaged && !prefs.Toasts) return T("Требуется доступ к тексту", "Message access required");
                 return UserNotificationListener.Current.GetAccessStatus() switch
@@ -90,7 +129,7 @@ internal sealed class Notices(Preferences prefs) : IDisposable
             foreach (uint id in known.Except(ids)) { pending.Remove(id); Removed?.Invoke(id); }
             foreach (var entry in entries.OrderBy(item => item.CreationTime))
             {
-                if (!known.Contains(entry.Id) && pending.Add(entry.Id)) Read(entry.Id, token);
+                if (!known.Contains(entry.Id) && pending.Add(entry.Id)) Read(entry.Id, token, entry);
             }
             known = ids;
         }
@@ -104,12 +143,12 @@ internal sealed class Notices(Preferences prefs) : IDisposable
         if (args.ChangeKind == UserNotificationChangedKind.Removed) { pending.Remove(id); Removed?.Invoke(id); }
         else if (pending.Add(id)) Read(id, generation);
     });
-    async void Read(uint id, int token)
+    async void Read(uint id, int token, UserNotification? snapshot = null)
     {
         try
         {
             if (listener == null || listener.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed) return;
-            var n = listener.GetNotification(id);
+            var n = snapshot ?? listener.GetNotification(id);
             if (n == null) return;
             var app = n.AppInfo?.DisplayInfo;
             string name = app?.DisplayName ?? T("Уведомление", "Notification"), appid = n.AppInfo?.AppUserModelId ?? "";
@@ -146,6 +185,15 @@ internal sealed class BannerQueue
     readonly Timer expiry;
     readonly Preferences prefs;
     internal Notice? Active { get; private set; }
+    internal DateTime? LastShown { get; private set; }
+    bool rendered;
+    internal bool MarkRendered()
+    {
+        if (rendered || Active?.Toast != true) return false;
+        rendered = true;
+        LastShown = DateTime.Now;
+        return true;
+    }
     public event Action? Changed;
     public BannerQueue(Preferences p) { prefs = p; expiry = Pulse(1000, Next, true); }
     public void Push(Notice n)
@@ -163,6 +211,7 @@ internal sealed class BannerQueue
     {
         expiry.Stop();
         Active = n;
+        rendered = false;
         if (n != null)
         {
             expiry.Interval = TimeSpan.FromSeconds(n.Toast ? prefs.Seconds : n.Icon == "alarm" ? 6 : 1.75);
