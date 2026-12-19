@@ -2,10 +2,12 @@
 
 Панель у верхней границы экрана с управлением музыкой, системными уведомлениями и виджетами. Можно выбрать чёлку Notch или плавающий Island. Интерфейс на русском и английском языках.
 
-**Версия 1.0.3 для Windows 11 x64** · [Ранее опубликованные версии](https://github.com/weelor/DynamicNotch/releases)
+**Версия 1.0.3 для Windows 11 x64** · [Скачать EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.0.3/DynamicNotch.exe) · [Скачать полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.0.3/DynamicNotch-1.0.3-win-x64.zip) · [Все версии](https://github.com/weelor/DynamicNotch/releases)
 
-| Версия | Что происходит при наведении | Скачать для Windows x64 |
+| Версия | Что изменилось | Скачать для Windows x64 |
 | --- | --- | --- |
+| [1.0.3](https://github.com/weelor/DynamicNotch/releases/tag/v1.0.3) | Показ поверх полноэкранных игр и видео. Убраны уведомления Caps Lock | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.0.3/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.0.3/DynamicNotch-1.0.3-win-x64.zip) |
+| [1.0.2](https://github.com/weelor/DynamicNotch/releases/tag/v1.0.2) | Раздельная проверка разрешения на чтение и системного переключателя уведомлений. Время последнего показа карточки | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.0.2/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.0.2/DynamicNotch-1.0.2-win-x64.zip) |
 | [1.0.1](https://github.com/weelor/DynamicNotch/releases/tag/v1.0.1) | Мини-плеер высотой 96 пикселей при масштабе 100%. Полная панель открывается по щелчку | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.0.1/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.0.1/DynamicNotch-1.0.1-win-x64.zip) |
 | [1.0.0](https://github.com/weelor/DynamicNotch/releases/tag/v1.0.0) | Сразу открывается полная панель плеера высотой 246 пикселей при масштабе 100% | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.0.0/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.0.0/DynamicNotch-1.0.0-win-x64.zip) |
 
