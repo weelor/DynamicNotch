@@ -186,7 +186,14 @@ internal sealed class BannerQueue
     readonly Preferences prefs;
     internal Notice? Active { get; private set; }
     internal DateTime? LastShown { get; private set; }
-    bool rendered;
+    bool rendered, deferred;
+    internal void Defer(bool value)
+    {
+        if (value == deferred) return;
+        deferred = value;
+        if (Active?.Toast != true) return;
+        if (value) expiry.Stop(); else expiry.Restart();
+    }
     internal bool MarkRendered()
     {
         if (rendered || Active?.Toast != true) return false;
@@ -214,8 +221,8 @@ internal sealed class BannerQueue
         rendered = false;
         if (n != null)
         {
-            expiry.Interval = TimeSpan.FromSeconds(n.Toast ? prefs.Seconds : n.Icon == "alarm" ? 6 : 1.75);
-            expiry.Start();
+            expiry.Interval = TimeSpan.FromSeconds(n.Toast ? prefs.Seconds : n.Icon == "alarm" ? 6 : n.Icon == "clipboard" ? prefs.ClipSeconds : 1.75);
+            if (!deferred || !n.Toast) expiry.Start();
         }
         Changed?.Invoke();
     }

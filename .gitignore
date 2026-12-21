@@ -7,3 +7,14 @@ out/
 *.zip
 .snapshots/
 .tools/
+
+# Local records, clipboard images and diagnostic data
+*.sqlite*
+*.db
+*.db-*
+*.log
+settings.json*
+**/data/images/
+**/clip_*.png
+*.pfx
+*.key

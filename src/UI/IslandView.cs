@@ -24,7 +24,16 @@ internal sealed partial class IslandView : FrameworkElement
     DrawingGroup? previous, content;
     readonly double[] bars = new double[7];
     readonly List<(Rect area, string action)> actions = [];
-    internal bool Manual;
+    internal bool Manual, BoardOpen;
+    internal bool Busy => BoardOpen || over || Expanded || Adjusting || IsMouseCaptured;
+    internal Size BoardSize { get; set; } = new(504, 454);
+    internal event Action<Geometry>? BoardClip;
+    void SyncClip()
+    {
+        if (BoardClip == null) return;
+        var w = Math.Max(30, width.Value);
+        BoardClip(Shape((ActualWidth - w) / 2, Math.Max(0, top.Value), w, Math.Max(2, height.Value), round.Value, !P.Island && top.Value < .5));
+    }
     internal bool Adjusting => down == "volume" || Environment.TickCount64 < volumeUntil;
     internal bool NeedsStats => state == "stats";
     bool ShowsPlayer => state is "music" or "preview";
@@ -54,9 +63,13 @@ internal sealed partial class IslandView : FrameworkElement
         DragLeave += (_, _) => { holding = false; leave.Restart(); };
         LostMouseCapture += (_, _) => { down = ""; seek = -1; Animate(); };
     }
+    internal void ResumePointer()
+    {
+        if (!IsMouseOver && (Manual || over)) leave.Restart();
+    }
     void Collapse()
     {
-        if (IsMouseOver || IsMouseCaptured) return;
+        if (BoardOpen || IsMouseOver || IsMouseCaptured) return;
         over = Manual = holding = false; hot = "";
         app.Refresh();
     }
@@ -131,7 +144,9 @@ internal sealed partial class IslandView : FrameworkElement
         var n = app.Banners.Active;
         switch (action)
         {
+            case "clipboard": app.ToggleClipboard(this); break;
             case "surface":
+                if (n?.Icon == "clipboard") { app.ToggleClipboard(this); break; }
                 if (n != null)
                 {
                     if (n.Toast && n.AppId.Length > 0) Launch.Open(@"shell:AppsFolder\" + n.AppId);
@@ -195,10 +210,12 @@ internal sealed partial class IslandView : FrameworkElement
         var n = app.Banners.Active;
         // Hover never opens the full widget deck. Explicit actions and drops still do.
         if (!P.Hover) over = false;
-        string next = n != null ? "notice" : Expanded ? page : over ? "preview" : "compact";
+        string next = BoardOpen ? "board" : n != null ? "notice" : Expanded ? page : over ? "preview" : "compact";
         bool idle = !Music.Present && !C.Live && !(P.Mic && Sound.MicActive);
         (tw, th) = next switch
         {
+            "board" => (BoardSize.Width, BoardSize.Height),
+            "notice" when n!.Icon == "clipboard" => (Math.Max(P.Width, n.Detail.Length == 0 ? 244d : 310d), 58d),
             "compact" when idle && P.Idle == 2 => (96d, 5d),
             "compact" => (P.Width, P.Height),
             "preview" when Music.Present => (408d, 96d),
@@ -221,7 +238,7 @@ internal sealed partial class IslandView : FrameworkElement
         if (signature != lastState || track != lastTrack && next is ("music" or "preview" or "compact"))
         {
             if (state == "notice") texts.Clear();
-            previous = state == "notice" && P.Private ? null : content; fade = initialized && P.Motion ? 0 : 1; hot = "";
+            previous = state == "notice" && (P.Private || lastState == "noticeclipboard") ? null : content; fade = initialized && P.Motion ? 0 : 1; hot = "";
             lastTrack = track; lastState = signature;
             glide = 0;
         }
@@ -231,7 +248,7 @@ internal sealed partial class IslandView : FrameworkElement
             width.Reset(tw); height.Reset(th); top.Reset(ty); round.Reset(tr);
             initialized = true; fade = glide = 1; previous = null;
         }
-        InvalidateVisual(); Animate();
+        SyncClip(); InvalidateVisual(); Animate();
     }
     internal void Stop()
     {
@@ -256,6 +273,7 @@ internal sealed partial class IslandView : FrameworkElement
         lastFrame = now;
         double dt = Math.Min(.05, real) * P.Speed;
         bool live = width.Advance(tw, dt, P.Bounce) | height.Advance(th, dt, P.Bounce) | top.Advance(ty, dt, P.Bounce) | round.Advance(tr, dt, P.Bounce);
+        SyncClip();
         live |= press.Advance(down != "" ? 1 : 0, dt, .4);
         fade = Math.Min(1, fade + dt * 4.9);
         coverFade = Math.Min(1, coverFade + dt * 4.9);

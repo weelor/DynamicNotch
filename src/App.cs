@@ -10,6 +10,7 @@ internal sealed class App : Application
     internal Chrono Timekeeper = new();
     internal Player Music = new();
     internal Sound Audio = null!;
+    internal ClipboardHub Clips = null!;
     internal Desktop Desk = null!;
     internal Performance Metrics = new();
     internal Notices Feed = null!;
@@ -62,6 +63,13 @@ internal sealed class App : Application
         Timekeeper.Minutes = P.Minutes;
         Audio = new(); Feed = new(P); Banners = new(P);
         Desk = new(P) { Focus = FocusChanged, Displays = rebuild.Restart, Resume = Audio.Reconnect, Notify = SystemNotice, Hotkey = Key };
+        Clips = new(P, Desk.Source);
+        Clips.Copied += n =>
+        {
+            if (!locked && Screens.Any(w => w.IsVisible) && !Screens.Any(w => w.Panel.Busy) &&
+                Banners.Active?.Icon is null or "clipboard") Banners.Push(n);
+        };
+        Clips.Configure();
         SystemEvents.SessionSwitch += Session;
         Feed.Received += n => { if (!locked && Screens.Any(w => w.IsVisible)) Banners.Push(n); };
         Feed.Removed += Banners.Remove;
@@ -87,6 +95,7 @@ internal sealed class App : Application
         if (args.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.SessionUnlock)
         {
             locked = args.Reason == SessionSwitchReason.SessionLock;
+            Clips.Configure(locked);
             Banners.Clear(); FocusChanged();
         }
     });
@@ -112,9 +121,22 @@ internal sealed class App : Application
     }
     internal void Key(int id)
     {
+        if (id == 4) { ToggleClipboard(); return; }
         if (id == 1) { foreach (var o in Screens) o.Panel.Toggle(); Refresh(); }
         if (id == 2) Pin();
         if (id == 3) Settings();
+    }
+    internal void ToggleClipboard(IslandView? origin = null)
+    {
+        if (closed || Sleeping || locked) return;
+        var open = Screens.FirstOrDefault(w => w.Panel.BoardOpen);
+        if (open != null) { open.CloseBoard(); return; }
+        var visible = Screens.Where(w => w.IsVisible).ToArray();
+        var monitor = Forms.Screen.FromHandle(Native.Foreground);
+        var host = visible.FirstOrDefault(w => w.Panel == origin)
+            ?? visible.FirstOrDefault(w => w.Screen.DeviceName == monitor.DeviceName) ?? visible.FirstOrDefault();
+        if (Banners.Active?.Icon == "clipboard") Banners.Next();
+        host?.OpenBoard();
     }
     internal void Pin()
     {
@@ -138,6 +160,7 @@ internal sealed class App : Application
             i.Click += (_, _) => action(); menu.Items.Add(i);
         }
         Add(T("Настройки…", "Settings…"), Settings);
+        Add(T("Буфер обмена", "Clipboard"), () => ToggleClipboard());
         Add(T("Закрепить", "Pin open"), Pin, P.Pinned);
         Add(T("Плавающий островок", "Floating island"), () => { P.Island = !P.Island; Changed(); }, P.Island);
         Add(Sleeping ? T("Показать", "Show") : T("Скрыть", "Hide"), () => { Sleeping = !Sleeping; FocusChanged(); });
@@ -168,7 +191,9 @@ internal sealed class App : Application
     {
         P.Normalize(); English = P.EnglishUI;
         if (keys) KeyError = Desk.Keys();
+        Clips.Configure(locked);
         if (privacy) Banners.Clear();
+        else if (Banners.Active?.Icon == "clipboard" && (!P.ClipAlerts || !P.ClipHistory || P.ClipPrivate || Clips.Paused || !P.ClipPreview)) Banners.Next();
         if (!P.Toasts) Feed.Dispose();
         if (!P.Files) Shelf.Clear();
         if (!P.Clocks) { Timekeeper.Clock.Reset(); Timekeeper.Watch.Reset(); }
@@ -181,6 +206,7 @@ internal sealed class App : Application
     {
         if (closed) return;
         bool visible = Screens.Any(w => w.IsVisible);
+        Banners.Defer(visible && !Screens.Any(w => w.IsVisible && !w.Panel.BoardOpen));
         Audio.Listen(visible && P.Media && P.Spectrum && Music.Playing && Music.Present);
         foreach (var w in Screens) if (w.IsVisible) w.Panel.Refresh();
         bool measure = visible && Screens.Any(w => w.IsVisible && w.Panel.NeedsStats);
@@ -231,7 +257,7 @@ internal sealed class App : Application
         save.Stop(); clock.Stop(); rebuild.Stop(); stats.Stop();
         Save();
         tray?.Dispose(); icon?.Dispose();
-        Safely(Desk.Dispose); Safely(Audio.Dispose); Safely(Music.Dispose); Safely(Feed.Dispose);
+        Safely(Clips.Dispose); Safely(Desk.Dispose); Safely(Audio.Dispose); Safely(Music.Dispose); Safely(Feed.Dispose);
         if (sampling.Wait(0)) Metrics.Dispose();
         base.OnExit(e);
     }

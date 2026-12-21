@@ -78,7 +78,7 @@ internal sealed partial class Settings : Window
         DockPanel.SetDock(brand, Dock.Top); Add(navDock, brand);
         var stamp = Text(Launch.Packaged ? "MSIX   /   x64" : "Portable   /   x64", 12, Grey);
         stamp.Margin = new(12, 0, 0, 0); DockPanel.SetDock(stamp, Dock.Bottom); Add(navDock, stamp);
-        Add(navDock, navigation);
+        Add(navDock, new ScrollViewer { Content = navigation, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         var container = new DockPanel(); Add(layout, container, 1);
         var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 10, 13, 0) };
         foreach (var name in new[] { "minus", "x" })
@@ -91,15 +91,18 @@ internal sealed partial class Settings : Window
         MouseLeftButtonDown += (_, e) => { if (e.GetPosition(this).Y < 78 && e.ButtonState == MouseButtonState.Pressed) DragMove(); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
         Activated += (_, _) => refreshStatus?.Invoke();
+        void RefreshClipboard() { if (page == 8) refreshStatus?.Invoke(); }
+        app.Clips.Changed += RefreshClipboard;
+        Closed += (_, _) => app.Clips.Changed -= RefreshClipboard;
         Page(0);
     }
     internal void Page(int selected)
     {
         refreshStatus = null;
         page = selected;
-        string[] labels = [T("Основные", "General"), T("Внешний вид", "Appearance"), T("Анимации", "Motion"), T("Музыка", "Music"), T("Уведомления", "Notifications"), T("Виджеты", "Widgets"), T("Горячие клавиши", "Shortcuts"), T("Производительность", "Performance")];
-        string[] icons = ["settings", "island", "motion", "music", "bell", "widgets", "keys", "stats"];
-        string[] colors = ["#878C98", "#278AFA", "#805AE8", "#FD4664", "#F48C24", "#31B792", "#616673", "#328CFB"];
+        string[] labels = [T("Основные", "General"), T("Внешний вид", "Appearance"), T("Анимации", "Motion"), T("Музыка", "Music"), T("Уведомления", "Notifications"), T("Виджеты", "Widgets"), T("Горячие клавиши", "Shortcuts"), T("Производительность", "Performance"), T("Буфер обмена", "Clipboard")];
+        string[] icons = ["settings", "island", "motion", "music", "bell", "widgets", "keys", "stats", "clipboard"];
+        string[] colors = ["#878C98", "#278AFA", "#805AE8", "#FD4664", "#F48C24", "#31B792", "#616673", "#328CFB", "#6259DA"];
         navigation.Children.Clear(); body.Children.Clear();
         for (int i = 0; i < labels.Length; i++)
         {
@@ -125,6 +128,7 @@ internal sealed partial class Settings : Window
             case 5: Widgets(); break;
             case 6: Shortcuts(); break;
             case 7: PerformancePage(); break;
+            case 8: ClipboardPage(); break;
         }
         scroll.ScrollToTop();
         if (P.Motion) body.BeginAnimation(OpacityProperty, new DoubleAnimation(.25, 1, TimeSpan.FromMilliseconds(165)) { DecelerationRatio = .8 });

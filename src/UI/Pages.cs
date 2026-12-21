@@ -191,6 +191,7 @@ internal sealed partial class Settings
         Hot(T("Развернуть / свернуть", "Toggle island"), P.ExpandKey, s => P.ExpandKey = s);
         Hot(T("Закрепить / открепить", "Toggle pin"), P.PinKey, s => P.PinKey = s);
         Hot(T("Настройки", "Settings"), P.SettingsKey, s => P.SettingsKey = s);
+        Hot(T("Буфер обмена", "Clipboard"), P.ClipKey, s => P.ClipKey = s);
         if (app.KeyError != "") Note(app.KeyError);
         Note(T("Выберите поле и нажмите сочетание с Ctrl, Alt или Win. Delete отключает комбинацию.", "Click a shortcut and press a combination with Ctrl, Alt or Win. Press Delete to disable it."));
     }

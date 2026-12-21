@@ -36,7 +36,13 @@ if ((Test-Path "$localSdk\dotnet.exe") -or !$hasSdk) {
 }
 Invoke-DotnetStep build DynamicNotch.slnx -c Release
 if ($MediaTest) { Invoke-DotnetStep run --project tests -c Release --no-build -- --media }
-elseif ($Test) { Invoke-DotnetStep run --project tests -c Release --no-build }
+elseif ($Test) {
+    Invoke-DotnetStep run --project tests -c Release --no-build -- --background
+    Invoke-DotnetStep run --project tests -c Release --no-build -- --clips-only
+    $profileId = [guid]::NewGuid().ToString('N')
+    Invoke-DotnetStep run --project tests -c Release --no-build -- --write-profile $profileId
+    Invoke-DotnetStep run --project tests -c Release --no-build -- --read-profile $profileId
+}
 
 $dist=Join-Path $PSScriptRoot 'out'
 $portable=Join-Path $dist 'Portable'

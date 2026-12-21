@@ -77,6 +77,20 @@ internal sealed class Preferences
     public string ExpandKey { get; set; } = "Ctrl+Alt+N";
     public string PinKey { get; set; } = "Ctrl+Alt+P";
     public string SettingsKey { get; set; } = "Ctrl+Alt+O";
+    public bool ClipHistory { get; set; }
+    public bool ClipAlerts { get; set; } = true;
+    public bool ClipPreview { get; set; }
+    public double ClipSeconds { get; set; } = 1.75;
+    public int ClipLimit { get; set; } = 200;
+    public int ClipMB { get; set; } = 256;
+    public int ClipDays { get; set; } = 30;
+    public bool ClipText { get; set; } = true;
+    public bool ClipImages { get; set; } = true;
+    public bool ClipFiles { get; set; } = true;
+    public bool ClipPrivate { get; set; }
+    public string ClipExcluded { get; set; } = "";
+    public string ClipKey { get; set; } = "Ctrl+Alt+V";
+    public DateTime ClipResumeUtc { get; set; }
     internal double Offset => Gap + (Island ? 10 : 0);
     internal static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DynamicNotch");
     static string FileName => Path.Combine(Folder, "settings.json");
@@ -102,6 +116,11 @@ internal sealed class Preferences
         Idle = Math.Clamp(Idle, 0, 2); Style = Math.Clamp(Style, 0, 2);
         Seconds = Math.Clamp(Seconds, 2, 30); Minutes = Math.Clamp(Minutes, 1, 599);
         if (!System.Text.RegularExpressions.Regex.IsMatch(Tint ?? "", "^#[a-fA-F0-9]{6}$")) Tint = "#000000";
+        ClipLimit = Math.Clamp(ClipLimit, 10, 1000);
+        ClipMB = Math.Clamp(ClipMB, 16, 2048);
+        ClipSeconds = Math.Clamp(ClipSeconds, 1, 5);
+        if (ClipDays is not (0 or 1 or 7 or 30)) ClipDays = 30;
+        ClipExcluded ??= ""; ClipKey ??= "";
         Monitor ??= ""; Blocked ??= ""; ExpandKey ??= ""; PinKey ??= ""; SettingsKey ??= "";
     }
     internal bool Save()

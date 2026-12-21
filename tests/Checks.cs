@@ -12,7 +12,7 @@ using System.Diagnostics;
 using DynamicNotch;
 using static DynamicNotch.Texts;
 
-internal class Checks
+internal partial class Checks
 {
     static int checks;
     static readonly string Root = Path.GetFullPath(".snapshots");
@@ -281,6 +281,9 @@ internal class Checks
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] is "--write-profile" or "--read-profile" && Guid.TryParseExact(args[1],"N",out var key))
+            return RestartProfile(key, args[0]=="--write-profile").GetAwaiter().GetResult();
+        if (args.Contains("--station")) return IsolatedClipboard();
         Directory.CreateDirectory(Root);
         Preferences.Folder = Path.Combine(Root, Guid.NewGuid().ToString("N"));
         Console.WriteLine("Test profile " + Preferences.Folder);
@@ -291,12 +294,32 @@ internal class Checks
             if (info.Exception is NullReferenceException) Console.Error.WriteLine(info.Exception.StackTrace);
         };
         var app = new App();
+        if (args.Contains("--idle")) app.P.Media = false;
         app.DispatcherUnhandledException += (_, a) => { Console.Error.WriteLine(a.Exception); app.Shutdown(1); };
         app.Startup += async (_, _) =>
         {
             try
             {
                 await Task.Delay(1500);
+                if (args.Contains("--idle"))
+                {
+                    await Task.Delay(3500);
+                    using var proc = Process.GetCurrentProcess();
+                    var start = proc.TotalProcessorTime;
+                    var elapsed = Stopwatch.StartNew();
+                    await Task.Delay(15000);
+                    proc.Refresh();
+                    var load = (proc.TotalProcessorTime - start).TotalSeconds / elapsed.Elapsed.TotalSeconds / Environment.ProcessorCount;
+                    Console.WriteLine($"Idle CPU {load:P3} working set {proc.WorkingSet64/1048576d:0.0} MiB private {proc.PrivateMemorySize64/1048576d:0.0} MiB");
+                    result = 0;
+                    return;
+                }
+                if (args.Contains("--clips-only"))
+                {
+                    await CheckClips(app);
+                    result = 0;
+                    return;
+                }
                 var artChecks = args.Contains("--fullscreen-only") || args.Contains("--hover-only")
                     ? Task.CompletedTask : CheckArtwork();
                 if (args.Contains("--cover-only"))
@@ -393,14 +416,14 @@ internal class Checks
                 for (int lang = 0; lang < 2; lang++)
                 {
                     English = lang == 1;
-                    for (int i = 0; i < 8; i++)
+                    for (int i = 0; i < 9; i++)
                     {
                         app.Options!.Page(i);
                         await Task.Delay(190);
                         Snapshot((FrameworkElement)app.Options.Content, $"settings{lang}-{i}");
                     }
                 }
-                Check(true, "settings render, 8 pages in 2 languages");
+                Check(true, "settings render, 9 pages in 2 languages");
                 app.Options!.Close();
                 app.P.Island = true; app.P.Motion = true;
                 await CheckHover(app, panel, false);

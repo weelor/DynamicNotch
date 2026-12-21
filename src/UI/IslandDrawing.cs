@@ -135,7 +135,7 @@ internal sealed partial class IslandView
         {
             for (int i = 4; i >= 1; i--) context.DrawGeometry(Ink(0, (byte)(i == 1 ? 23 : 9)), null, Shape(x, y + i * .55, w, h, round.Value, notch, i * 1.6));
         }
-        context.DrawGeometry(baseBrush, null, outline);
+        context.DrawGeometry(state == "board" ? Brushes.Black : baseBrush, null, outline);
         context.PushClip(outline);
         if (P.CoverGlow && ShowsPlayer && Music.Blur != null)
         {
@@ -150,6 +150,7 @@ internal sealed partial class IslandView
             dc.PushTransform(new TranslateTransform(-tw / 2, 0));
             switch (state)
             {
+                case "board": break;
                 case "compact": Compact(); break;
                 case "preview": HoverPreview(); break;
                 case "notice": if (app.Banners.Active is Notice n) Banner(n); break;
@@ -195,7 +196,7 @@ internal sealed partial class IslandView
     {
         double y = th - 29;
         Box(glass, 20, y - 25, tw - 40, 1, 0);
-        string[] names = ["music", "timer", "stats", "folder"];
+        string[] names = ["music", "timer", "stats", "folder", "clipboard"];
         double x = 39;
         foreach (var name in names)
         {
@@ -342,6 +343,20 @@ internal sealed partial class IslandView
     }
     void Banner(Notice n)
     {
+        if (n.Icon == "clipboard")
+        {
+            if (n.Logo != null) Image(n.Logo, 17, 12, 34, 8);
+            else if (n.AppName == "color" && n.Detail.Length > 0) Dot(new SolidColorBrush((Color)ColorConverter.ConvertFromString(n.Detail)), 34, 29, 13);
+            else Symbols.Draw(dc, n.AppName, 34, 29, 23, blue);
+            Label(n.Title, 62, n.Detail.Length > 0 ? 19 : 29, 14, white, tw - 112, true);
+            Label(n.Detail, 62, 38, 12, muted, tw - 112);
+            var progress = P.Motion ? 1 - Math.Pow(1 - glide, 4) : 1;
+            dc.PushOpacity(progress);
+            Dot(Ink(0x55E39B, 42), tw - 31, 29, 13 * progress);
+            Symbols.Draw(dc, "check", tw - 31, 29, 17 * progress, green);
+            dc.Pop();
+            return;
+        }
         if (n.Toast)
         {
             if (IsVisible && app.Banners.MarkRendered() && app.Options != null)

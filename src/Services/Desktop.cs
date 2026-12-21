@@ -27,6 +27,7 @@ internal static class Native
         var b = screen.Bounds;
         return GetDpiForMonitor(MonitorFromPoint(new() { X = b.X + 1, Y = b.Y + 1 }, 2), 0, out uint dpi, out _) == 0 ? dpi / 96d : 1;
     }
+    public static void ActivatePanel(nint h) => SetWindowLong(h, -20, GetWindowLong(h, -20) & ~0x08000000);
     public static void Overlay(nint h) => SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x08000000 | 0x80);
     public static void RaiseOverlay(nint h)
     {
@@ -64,6 +65,7 @@ internal sealed class Desktop : IDisposable
     [DllImport("user32")] static extern bool UnhookWinEvent(nint hook);
     readonly WinEvent callback;
     readonly HwndSource source;
+    internal HwndSource Source => source;
     readonly nint foreground, location;
     nint usb, battery, ac;
     readonly Timer delay;
@@ -170,17 +172,17 @@ internal sealed class Desktop : IDisposable
     }
     public string Keys()
     {
-        for (int i = 1; i <= 3; i++) UnregisterHotKey(source.Handle, i);
+        for (int i = 1; i <= 4; i++) UnregisterHotKey(source.Handle, i);
         List<string> errors = [];
         int id = 0;
-        foreach (var combo in new[] { p.ExpandKey, p.PinKey, p.SettingsKey })
+        foreach (var combo in new[] { p.ExpandKey, p.PinKey, p.SettingsKey, p.ClipKey })
         {
             id++;
             if (string.IsNullOrWhiteSpace(combo)) continue;
             try
             {
                 var g = (KeyGesture)new KeyGestureConverter().ConvertFromInvariantString(combo)!;
-                if (g.Modifiers == ModifierKeys.None || !RegisterHotKey(source.Handle, id, (uint)g.Modifiers | 0x4000, (uint)KeyInterop.VirtualKeyFromKey(g.Key))) errors.Add(combo);
+                if (g.Modifiers == ModifierKeys.None || g.Key == Key.V && g.Modifiers == ModifierKeys.Windows || !RegisterHotKey(source.Handle, id, (uint)g.Modifiers | 0x4000, (uint)KeyInterop.VirtualKeyFromKey(g.Key))) errors.Add(combo);
             }
             catch { errors.Add(combo); }
         }
@@ -206,7 +208,7 @@ internal sealed class Desktop : IDisposable
         SystemEvents.DisplaySettingsChanged -= Display;
         SystemEvents.PowerModeChanged -= Power;
         UnhookWinEvent(foreground); UnhookWinEvent(location);
-        for (int i = 1; i <= 3; i++) UnregisterHotKey(source.Handle, i);
+        for (int i = 1; i <= 4; i++) UnregisterHotKey(source.Handle, i);
         source.RemoveHook(Hook); source.Dispose();
     }
 }
