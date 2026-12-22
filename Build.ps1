@@ -47,7 +47,8 @@ elseif ($Test) {
 
 $dist=Join-Path $PSScriptRoot 'out'
 $portable=Join-Path $dist 'Portable'
-Invoke-DotnetStep publish src -c Release -r win-x64 --self-contained true -o $portable -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:EnableCompressionInSingleFile=false
+# Keep MSBuild property switches intact when passing through a PowerShell function.
+Invoke-DotnetStep publish src -c Release -r win-x64 --self-contained true -o $portable '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:DebugType=None' '-p:EnableCompressionInSingleFile=false'
 $exe=Join-Path $portable 'DynamicNotch.exe'
 if (!(Test-Path -LiteralPath $exe)) {throw 'No executable'}
 $built=@($exe)
