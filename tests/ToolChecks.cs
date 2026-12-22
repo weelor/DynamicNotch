@@ -12,6 +12,72 @@ using static DynamicNotch.Texts;
 
 internal partial class Checks
 {
+    static async Task CheckHapp(App app)
+    {
+        Check(HappClient.Command(true,null)==null && HappClient.Command(true,new(2,7,0))==null &&
+            HappClient.Command(true,new(4,6,0))==null,"no connect for unknown and older clients");
+        var start=HappClient.Command(true,new(4,6,1));
+        Check(start is { UseShellExecute:false } && start.FileName==HappClient.Executable &&
+            start.ArgumentList.SequenceEqual(new[]{"happ://open"}),"exact Happ connection argument at version boundary");
+        Check(HappClient.Command(false,null)?.ArgumentList.Count==0,"open client has no connection argument");
+        var installed=HappClient.ReadVersion();
+        Console.WriteLine("Installed Happ "+installed);
+        if (!HappClient.SupportsConnect(installed))
+        {
+            Console.WriteLine("SKIP Happ panel requires compatible installation");
+            return;
+        }
+        app.Music.Enable(false);
+        var overlay=app.Screens.First();
+        var original=app.Vpn;
+        var prefs=app.P;
+        var selected=prefs.VpnClient;
+        int opens=0,requests=0,notices=0;
+        // Never start the external app or change the machine's network state.
+        using var service=new VpnService(prefs,connect=>
+        {
+            if(!connect) { opens++; return true; }
+            return Interlocked.Increment(ref requests)==1;
+        });
+        service.Notify+=_=>notices++;
+        app.Vpn=service;
+        try
+        {
+            prefs.VpnClient="Happ"; prefs.Vpn=true; service.Configure();
+            foreach(var english in new[]{false,true})
+            {
+                English=english;
+                prefs.Island=english;
+                overlay.OpenTool(ToolKind.Vpn,activate:false);
+                await Task.Delay(750);
+                var panel=overlay.Tool!;
+                Snapshot((FrameworkElement)overlay.Content,english?"happ-en":"happ-ru",248);
+                Button Find(string caption)=>panel.Actions.Children.OfType<Button>()
+                    .Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)==caption);
+                var open=Find(T("Открыть Happ","Open Happ"));
+                var connect=Find(T("Подключить","Connect"));
+                Check(open.ActualWidth>0 && connect.ActualWidth>0 && !service.CanSwitch &&
+                    requests==opens,"panel shows both actions without automatic connection");
+                open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(opens==requests+1,"open action has no side effects on connection");
+                connect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (!english) connect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                for(int i=0;i<60 && service.Busy;i++) await Task.Delay(30);
+                Check(!service.Busy && requests==opens && notices==0 && service.State==VpnState.Unavailable &&
+                    service.Started==null && service.Active=="","no repeated request or inferred connection");
+                Check(english ? panel.Status.Text.Contains("Could not") && connect.IsEnabled :
+                    panel.Status.Text.Contains("Запрос передан") && !connect.IsEnabled,"dispatch feedback and retry");
+                overlay.CloseBoard(false,true);
+            }
+            prefs.Vpn=false; service.Configure();
+            Check(!await service.RequestHappConnection() && requests==2,"disabled VPN rejects connection");
+        }
+        finally
+        {
+            overlay.CloseBoard(false,true); app.Vpn=original; prefs.VpnClient=selected; prefs.Vpn=true; English=false;
+        }
+    }
+
     static byte[] Card(string text)
     {
         var scene = new DrawingVisual();

@@ -66,7 +66,7 @@ internal sealed partial class Settings
         var vpn=app.Vpn;
         Group();
         Feature(T("Управление VPN","VPN controls"),P.Vpn,v=>{P.Vpn=v;Dispatcher.InvokeAsync(()=>Page(11));});
-        var clients=VpnService.Installed || P.VpnClient=="Happ" ? new[] {"Windows","Happ"} : ["Windows"];
+        var clients=HappClient.Installed || P.VpnClient=="Happ" ? new[] {"Windows","Happ"} : ["Windows"];
         if(clients.Length==1) Row(T("Клиент","Client"),Text("Windows VPN"));
         else Choice(T("Клиент","Client"),clients,Math.Max(0,Array.IndexOf(clients,vpn.Client)),i=>
         {
@@ -82,8 +82,8 @@ internal sealed partial class Settings
         {
             if (!vpn.Open()) MessageBox.Show(this,T("Не удалось открыть клиент","Could not open client"));
         }));
-        Note(vpn.Client=="Happ" ? T("Happ открывается из острова. У установленной версии нет документированного интерфейса для чтения статуса, выбора профиля и переключения VPN из острова.",
-            "Open Happ from the island. This version has no documented status, profile or connection control interface.")
+        Note(vpn.Client=="Happ" ? T("С Happ 4.6.1 и новее кнопка «Подключить» отправляет запрос для текущего профиля. Проверить статус, выбрать профиль и отключиться можно в Happ.",
+            "With Happ 4.6.1 or later, Connect requests a connection using the current profile. Check status, choose a profile or disconnect in Happ.")
             : T("Используются существующие VPN-профили Windows с сохранённой авторизацией. Подключение подтверждает Windows.",
                 "Uses existing Windows VPN profiles with saved authentication. Connection state comes from Windows."));
         Group();

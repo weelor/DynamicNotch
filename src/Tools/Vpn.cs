@@ -123,11 +123,10 @@ internal static class WindowsVpn
     }
 }
 
-internal sealed class VpnService(Preferences p) : IDisposable
+internal sealed class VpnService(Preferences p, Func<bool, bool>? launchHapp = null) : IDisposable
 {
-    internal static readonly string HappPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"FlyFrogLLC","Happ","Happ.exe");
-    internal static bool Installed => File.Exists(HappPath);
-    internal string Client => p.VpnClient == "Auto" ? Installed ? "Happ" : "Windows" : p.VpnClient;
+    readonly Func<bool, bool> startHapp = launchHapp ?? HappClient.Launch;
+    internal string Client => p.VpnClient == "Auto" ? HappClient.Installed ? "Happ" : "Windows" : p.VpnClient;
     internal VpnState State { get; private set; } = VpnState.Unavailable;
     internal string[] Profiles { get; private set; } = [];
     internal string Active { get; private set; } = "";
@@ -139,7 +138,9 @@ internal sealed class VpnService(Preferences p) : IDisposable
         VpnState.Connected => T("Подключено","Connected"), VpnState.Offline => T("VPN выключен","VPN off"),
         VpnState.Connecting => T("Подключение…","Connecting…"), VpnState.Disconnecting => T("Отключение…","Disconnecting…"),
         VpnState.Error => T("Ошибка VPN","VPN error") + (error == 0 ? "" : $" · {error}"),
-        _ => Client == "Happ" ? T("Статус недоступен","Status unavailable") : T("Нет профиля Windows","No Windows profile")
+        _ when Client!="Happ" => T("Нет профиля Windows","No Windows profile"),
+        _ when !HappClient.Installed => T("Приложение не найдено","App not found"),
+        _ => T("Статус подключения в Happ","Check status in Happ")
     };
     internal bool Busy => switching || State is VpnState.Connecting or VpnState.Disconnecting;
     internal bool CanSwitch => p.Vpn && Client=="Windows" && !Busy && Profile!="";
@@ -202,12 +203,22 @@ internal sealed class VpnService(Preferences p) : IDisposable
         if (request != generation) return;
         switching=false; await Refresh(rc);
     }
+    internal async Task<bool> RequestHappConnection()
+    {
+        if (disposed || !p.Vpn || mode!="Happ" || Client!="Happ" || switching) return false;
+        // Launching a handler gives no confirmation that a tunnel is active.
+        // Keep State unavailable and leave the RAS toggle and indicators alone.
+        switching=true;
+        int request=++generation;
+        try { return await Task.Run(()=>startHapp(true)); }
+        finally { if (request==generation) switching=false; }
+    }
     internal bool Open()
     {
         try
         {
-            if (Client=="Happ" && !Installed) return false;
-            Process.Start(new ProcessStartInfo(Client=="Happ" ? HappPath : "ms-settings:network-vpn") { UseShellExecute=true });
+            if (Client=="Happ") return startHapp(false);
+            using var process = Process.Start(new ProcessStartInfo("ms-settings:network-vpn") { UseShellExecute=true });
             return true;
         }
         catch { return false; }

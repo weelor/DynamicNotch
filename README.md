@@ -2,10 +2,11 @@
 
 Панель у верхней границы экрана с управлением музыкой, умным буфером обмена, переводчиком, распознаванием текста, VPN и уведомлениями. Можно выбрать чёлку Notch или плавающий Island. Интерфейс на русском и английском языках.
 
-**Версия 1.2.0 для Windows 11 x64** · [Скачать EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.0/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.0/DynamicNotch-1.2.0-win-x64.zip) · [MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.0/DynamicNotch.msix) · [Установщик MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.0/Install-MSIX.ps1) · [Все версии](https://github.com/weelor/DynamicNotch/releases)
+**Версия 1.2.1 для Windows 11 x64** · [Скачать EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.1/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.1/DynamicNotch-1.2.1-win-x64.zip) · [MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.1/DynamicNotch.msix) · [Установщик MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.1/Install-MSIX.ps1) · [Все версии](https://github.com/weelor/DynamicNotch/releases)
 
 | Версия | Что изменилось | Скачать для Windows x64 |
 | --- | --- | --- |
+| [1.2.1](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.1) | Кнопка подключения через Happ и определение версии клиента | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.1/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.1/DynamicNotch-1.2.1-win-x64.zip) |
 | [1.2.0](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.0) | Перевод выделенного текста, OCR области экрана, Windows VPN и открытие Happ | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.0/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.0/DynamicNotch-1.2.0-win-x64.zip) |
 | [1.1.0](https://github.com/weelor/DynamicNotch/releases/tag/v1.1.0) | Умный буфер обмена, локальный OCR, зашифрованная история и добровольный импорт | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.1.0/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.1.0/DynamicNotch-1.1.0-win-x64.zip) |
 | [1.0.4](https://github.com/weelor/DynamicNotch/releases/tag/v1.0.4) | Повторная загрузка обложек из Windows, распознавание значка Chrome и кэш в памяти | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.0.4/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.0.4/DynamicNotch-1.0.4-win-x64.zip) |
@@ -60,7 +61,9 @@ Get-FileHash .\out\Portable\DynamicNotch.exe, .\out\DynamicNotch.msix -Algorithm
 
 **Ctrl + Alt + V** переключает доступное подключение Windows VPN. При отсутствии профиля или выборе Happ открывается виджет. Встроенный клиент Windows использует только существующие VPN-профили с настроенной авторизацией. Состояние, длительность и события приходят из Windows RAS. Остров не создаёт профили и не запрашивает пароль.
 
-**Happ 2.7.0** можно открыть из виджета. В [документации Happ](https://www.happ.su/main/dev-docs) и [описании версии 2.7.0](https://github.com/Happ-proxy/happ-desktop/releases/tag/2.7.0) не найден документированный интерфейс для надёжного переключения, выбора профиля и чтения состояния из стороннего приложения. Подключением управляйте в самом Happ. Запущенный процесс не считается подтверждением VPN. Если нужен другой доступный клиент, выберите его в «Настройки → VPN».
+**Happ**. Выберите Happ в «Настройки → VPN» и нажмите **Ctrl + Alt + V**. Появится карточка с версией клиента. Кнопка **«Подключить»** отправляет [команду запуска подключения](https://github.com/Happ-proxy/happ-desktop/releases/tag/4.6.1) для выбранного в Happ профиля. Открытие виджета само по себе команду не отправляет. Кнопка доступна с версии 4.6.1 при стандартной установке в `%ProgramFiles%\FlyFrogLLC\Happ`. Для более старых и неопознанных версий остаётся кнопка **«Открыть Happ»**.
+
+Фраза «Запрос передан» означает, что Windows запустила обработчик команды. Состояние подключения, длительность, выбор профиля и отключение доступны в самом Happ. В [документации клиента для Windows](https://www.happ.su/main/ru/dev-docs) не удалось подтвердить внешний интерфейс для этих функций. Остров не определяет состояние VPN по наличию процесса.
 
 ## Умный буфер обмена
 

@@ -314,6 +314,12 @@ internal partial class Checks
                     result = 0;
                     return;
                 }
+                if (args.Contains("--happ"))
+                {
+                    await CheckHapp(app);
+                    result = 0;
+                    return;
+                }
                 if (args.Contains("--tools"))
                 {
                     await CheckTools(app,args.Contains("--online"));

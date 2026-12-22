@@ -52,6 +52,7 @@ internal sealed partial class ToolPanel : UserControl
             case ToolKind.Translator: Translator(text,run); break;
             case ToolKind.Ocr: Ocr(text,image,run); break;
             case ToolKind.Vpn:
+                app.Vpn.Configure();
                 app.Vpn.Changed+=VpnView; VpnView(); _=app.Vpn.Refresh(); break;
         }
     }
@@ -383,6 +384,8 @@ internal sealed partial class ToolPanel : UserControl
         elapsed.Stop();Reset();
         Heading("VPN","shield",11);
         bool happ=vpn.Client=="Happ";
+        var clientVersion=happ ? HappClient.ReadVersion() : null;
+        bool connectHapp=HappClient.SupportsConnect(clientVersion);
         var line=new DockPanel();
         var tile=new Grid { Width=56,Height=56,Margin=new(0,0,13,0) };
         var ink=vpn.State switch
@@ -392,7 +395,7 @@ internal sealed partial class ToolPanel : UserControl
         };
         tile.Children.Add(new Border { Background=ink,Opacity=.1,CornerRadius=new(18) });
         tile.Children.Add(Settings.Glyph("shield",ink,31));
-        if(vpn.Busy && P.Motion)
+        if(!happ && vpn.Busy && P.Motion)
         {
             var path=new ShapePath { Data=Symbols.Shape("shield"), Stroke=white, StrokeThickness=1.6,
                 Width=24,Height=24,StrokeDashArray=new DoubleCollection([10,32]), StrokeDashCap=PenLineCap.Round };
@@ -401,14 +404,42 @@ internal sealed partial class ToolPanel : UserControl
             tile.Children.Add(new Viewbox { Child=path,Width=31,Height=31 });
         }
         Add(line,tile);
-        duration=Label("",13,ink,true); Duration();Add(line,duration,true);
+        duration=Label("",13,ink,true); Duration();
+        if (clientVersion!=null) duration.Text=clientVersion.ToString();
+        Add(line,duration,true);
         if (vpn.State==VpnState.Connected && vpn.Started.HasValue) elapsed.Start();
         var details=new StackPanel { VerticalAlignment=VerticalAlignment.Center };
         details.Children.Add(Label(happ?"Happ":vpn.Profile!=""?vpn.Profile:"Windows VPN",16,white,true));
         details.Children.Add(Label(vpn.Status,13,ink)); Add(line,details);
         Body.Children.Add(Surface(line));
-        Message(happ ? T("Подключение и выбор профиля доступны в Happ.","Manage connection and profile in Happ.")
-            : vpn.State==VpnState.Error ? T("Проверьте профиль и вход в Windows.","Check your profile and Windows sign-in.")
+        if (happ)
+        {
+            if (!HappClient.Installed)
+            {
+                Message(T("Выберите другой клиент в настройках.","Choose another client in Settings."),true);
+                return;
+            }
+            Message(connectHapp ? T("Выбор профиля и отключение доступны в Happ.","Choose a profile or disconnect in Happ.")
+                : T("Для подключения из острова нужен Happ 4.6.1 или новее.","Connecting here requires Happ 4.6.1 or later."));
+            if (connectHapp)
+            {
+                Button connect=null!;
+                connect=Control("",T("Подключить","Connect"),async ()=>
+                {
+                    if (!connect.IsEnabled) return;
+                    connect.IsEnabled=false;
+                    int view=version;
+                    bool sent=await vpn.RequestHappConnection();
+                    if (life.IsCancellationRequested || version!=view) return;
+                    Message(sent ? T("Запрос передан. Проверьте подключение в Happ.","Request sent. Check the connection in Happ.")
+                        : T("Не удалось передать запрос в Happ.","Could not send request to Happ."),!sent);
+                    if (sent) await Task.Delay(1800);
+                    if (!life.IsCancellationRequested && version==view) connect.IsEnabled=true;
+                },true,true);
+                Add(Actions,connect,true);
+            }
+        }
+        else Message(vpn.State==VpnState.Error ? T("Проверьте профиль и вход в Windows.","Check your profile and Windows sign-in.")
             : T("Системный VPN Windows","Windows VPN"),vpn.State==VpnState.Error);
         if (!happ && vpn.Profiles.Length>1 && vpn.Active=="" && !vpn.Busy)
         {
@@ -425,7 +456,7 @@ internal sealed partial class ToolPanel : UserControl
         var open=Control("right",happ?T("Открыть Happ","Open Happ"):T("Открыть Windows VPN","Open Windows VPN"),()=>
         {
             if(!vpn.Open()) Message(T("Не удалось открыть приложение","Could not open application"),true);
-        },happ || !vpn.CanSwitch,happ);
-        Add(Actions,open,true);
+        },happ || !vpn.CanSwitch,happ && !connectHapp);
+        Add(Actions,open,!connectHapp);
     }
 }
