@@ -76,7 +76,7 @@ internal sealed class Preferences
     public int Minutes { get; set; } = 5;
     public string ExpandKey { get; set; } = "Ctrl+Alt+N";
     public string PinKey { get; set; } = "Ctrl+Alt+P";
-    public string SettingsKey { get; set; } = "Ctrl+Alt+O";
+    public string SettingsKey { get; set; } = "Ctrl+Alt+S";
     public bool ClipHistory { get; set; }
     public bool ClipAlerts { get; set; } = true;
     public bool ClipPreview { get; set; }
@@ -89,7 +89,25 @@ internal sealed class Preferences
     public bool ClipFiles { get; set; } = true;
     public bool ClipPrivate { get; set; }
     public string ClipExcluded { get; set; } = "";
-    public string ClipKey { get; set; } = "Ctrl+Alt+V";
+    public string ClipKey { get; set; } = "Ctrl+Alt+B";
+    public int ShortcutLayout { get; set; }
+    public bool Translator { get; set; } = true;
+    public string TranslateKey { get; set; } = "Ctrl+Alt+T";
+    public string TargetLanguage { get; set; } = "ru";
+    public bool RememberTranslations { get; set; } = true;
+    public int Provider { get; set; }
+    public bool ScreenOcr { get; set; } = true;
+    public int OcrLanguage { get; set; }
+    public bool OcrCopy { get; set; }
+    public bool OcrTranslate { get; set; }
+    public string OcrKey { get; set; } = "Ctrl+Alt+O";
+    public string RegionTranslateKey { get; set; } = "Ctrl+Alt+R";
+    public bool Vpn { get; set; } = true;
+    public string VpnKey { get; set; } = "Ctrl+Alt+V";
+    public string VpnClient { get; set; } = "Auto";
+    public string VpnProfile { get; set; } = "";
+    public bool VpnIndicator { get; set; } = true;
+    public bool VpnAlerts { get; set; } = true;
     public DateTime ClipResumeUtc { get; set; }
     internal double Offset => Gap + (Island ? 10 : 0);
     internal static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DynamicNotch");
@@ -120,6 +138,19 @@ internal sealed class Preferences
         ClipMB = Math.Clamp(ClipMB, 16, 2048);
         ClipSeconds = Math.Clamp(ClipSeconds, 1, 5);
         if (ClipDays is not (0 or 1 or 7 or 30)) ClipDays = 30;
+        if (ShortcutLayout < 2)
+        {
+            // Migrate only the two factory defaults that overlap the new commands.
+            if (SettingsKey == "Ctrl+Alt+O") SettingsKey = "Ctrl+Alt+S";
+            if (ClipKey == "Ctrl+Alt+V") ClipKey = "Ctrl+Alt+B";
+            ShortcutLayout = 2;
+        }
+        TranslateKey ??= ""; OcrKey ??= ""; RegionTranslateKey ??= ""; VpnKey ??= "";
+        VpnProfile ??= "";
+        if (VpnClient is not ("Windows" or "Happ")) VpnClient = "Auto";
+        if (!Languages.Codes.Contains(TargetLanguage)) TargetLanguage = "ru";
+        OcrLanguage = Math.Clamp(OcrLanguage, 0, 2);
+        Provider = Math.Clamp(Provider, 0, 1);
         ClipExcluded ??= ""; ClipKey ??= "";
         Monitor ??= ""; Blocked ??= ""; ExpandKey ??= ""; PinKey ??= ""; SettingsKey ??= "";
     }

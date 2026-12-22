@@ -49,7 +49,7 @@ internal sealed partial class Settings : Window
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = left ? new(1, GridUnitType.Star) : size == 0 ? GridLength.Auto : new(size) });
         return g;
     }
-    static Viewbox Glyph(string id, Brush ink, double size)
+    internal static Viewbox Glyph(string id, Brush ink, double size)
     {
         Canvas canvas = new() { Width = 24, Height = 24 };
         canvas.Children.Add(new DrawPath { Data = Symbols.Shape(id), Stroke = ink, StrokeThickness = 2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round });
@@ -92,6 +92,9 @@ internal sealed partial class Settings : Window
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
         Activated += (_, _) => refreshStatus?.Invoke();
         void RefreshClipboard() { if (page == 8) refreshStatus?.Invoke(); }
+        void RefreshVpn() { if (page == 11) Page(11); }
+        app.Vpn.Changed += RefreshVpn;
+        Closed += (_,_)=>app.Vpn.Changed -= RefreshVpn;
         app.Clips.Changed += RefreshClipboard;
         Closed += (_, _) => app.Clips.Changed -= RefreshClipboard;
         Page(0);
@@ -100,9 +103,9 @@ internal sealed partial class Settings : Window
     {
         refreshStatus = null;
         page = selected;
-        string[] labels = [T("Основные", "General"), T("Внешний вид", "Appearance"), T("Анимации", "Motion"), T("Музыка", "Music"), T("Уведомления", "Notifications"), T("Виджеты", "Widgets"), T("Горячие клавиши", "Shortcuts"), T("Производительность", "Performance"), T("Буфер обмена", "Clipboard")];
-        string[] icons = ["settings", "island", "motion", "music", "bell", "widgets", "keys", "stats", "clipboard"];
-        string[] colors = ["#878C98", "#278AFA", "#805AE8", "#FD4664", "#F48C24", "#31B792", "#616673", "#328CFB", "#6259DA"];
+        string[] labels = [T("Основные", "General"), T("Внешний вид", "Appearance"), T("Анимации", "Motion"), T("Музыка", "Music"), T("Уведомления", "Notifications"), T("Виджеты", "Widgets"), T("Горячие клавиши", "Shortcuts"), T("Производительность", "Performance"), T("Буфер обмена", "Clipboard"), T("Переводчик","Translator"), T("Текст с экрана","Screen OCR"), "VPN"];
+        string[] icons = ["settings", "island", "motion", "music", "bell", "widgets", "keys", "stats", "clipboard", "languages", "scan", "shield"];
+        string[] colors = ["#878C98", "#278AFA", "#805AE8", "#FD4664", "#F48C24", "#31B792", "#616673", "#328CFB", "#6259DA", "#297EF1", "#9955E6", "#1BA576"];
         navigation.Children.Clear(); body.Children.Clear();
         for (int i = 0; i < labels.Length; i++)
         {
@@ -112,7 +115,7 @@ internal sealed partial class Settings : Window
             var label = Text(labels[i], 13.5, i == page ? Brushes.White : Dark, i == page);
             label.TextWrapping = TextWrapping.NoWrap; Add(line, label, 1);
             var b = Click(line, () => Page(index));
-            b.Padding = new(8, 7, 8, 7); b.Margin = new(0, 1, 0, 1); b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            b.Padding = new(8, 5, 8, 5); b.Margin = new(0, 1, 0, 1); b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             b.Background = i == page ? Blue : Brushes.Transparent;
             AutomationProperties.SetName(b, labels[i]); Add(navigation, b);
         }
@@ -129,7 +132,11 @@ internal sealed partial class Settings : Window
             case 6: Shortcuts(); break;
             case 7: PerformancePage(); break;
             case 8: ClipboardPage(); break;
+            case 9: TranslatePage(); break;
+            case 10: OcrPage(); break;
+            case 11: VpnPage(); break;
         }
+        ((FrameworkElement)navigation.Children[page]).BringIntoView();
         scroll.ScrollToTop();
         if (P.Motion) body.BeginAnimation(OpacityProperty, new DoubleAnimation(.25, 1, TimeSpan.FromMilliseconds(165)) { DecelerationRatio = .8 });
     }

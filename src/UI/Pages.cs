@@ -192,6 +192,10 @@ internal sealed partial class Settings
         Hot(T("Закрепить / открепить", "Toggle pin"), P.PinKey, s => P.PinKey = s);
         Hot(T("Настройки", "Settings"), P.SettingsKey, s => P.SettingsKey = s);
         Hot(T("Буфер обмена", "Clipboard"), P.ClipKey, s => P.ClipKey = s);
+        Hot(T("Переводчик", "Translator"), P.TranslateKey, s => P.TranslateKey = s);
+        Hot(T("Текст с экрана", "Screen OCR"), P.OcrKey, s => P.OcrKey = s);
+        Hot(T("Перевести область", "Translate region"), P.RegionTranslateKey, s => P.RegionTranslateKey = s);
+        Hot("VPN", P.VpnKey, s => P.VpnKey = s);
         if (app.KeyError != "") Note(app.KeyError);
         Note(T("Выберите поле и нажмите сочетание с Ctrl, Alt или Win. Delete отключает комбинацию.", "Click a shortcut and press a combination with Ctrl, Alt or Win. Press Delete to disable it."));
     }

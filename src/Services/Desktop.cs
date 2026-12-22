@@ -172,10 +172,12 @@ internal sealed class Desktop : IDisposable
     }
     public string Keys()
     {
-        for (int i = 1; i <= 4; i++) UnregisterHotKey(source.Handle, i);
+        for (int i = 1; i <= 8; i++) UnregisterHotKey(source.Handle, i);
         List<string> errors = [];
         int id = 0;
-        foreach (var combo in new[] { p.ExpandKey, p.PinKey, p.SettingsKey, p.ClipKey })
+        foreach (var combo in new[] { p.ExpandKey, p.PinKey, p.SettingsKey, p.ClipKey,
+            p.Translator ? p.TranslateKey : "", p.ScreenOcr ? p.OcrKey : "",
+            p.ScreenOcr && p.Translator ? p.RegionTranslateKey : "", p.Vpn ? p.VpnKey : "" })
         {
             id++;
             if (string.IsNullOrWhiteSpace(combo)) continue;
@@ -208,7 +210,7 @@ internal sealed class Desktop : IDisposable
         SystemEvents.DisplaySettingsChanged -= Display;
         SystemEvents.PowerModeChanged -= Power;
         UnhookWinEvent(foreground); UnhookWinEvent(location);
-        for (int i = 1; i <= 4; i++) UnregisterHotKey(source.Handle, i);
+        for (int i = 1; i <= 8; i++) UnregisterHotKey(source.Handle, i);
         source.RemoveHook(Hook); source.Dispose();
     }
 }

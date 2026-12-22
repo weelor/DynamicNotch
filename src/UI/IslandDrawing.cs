@@ -189,21 +189,38 @@ internal sealed partial class IslandView
         }
         if (C.Live) Label(C.Clock.IsRunning ? Time(Math.Ceiling(C.Left)) : Time(C.Watch.Elapsed.TotalSeconds), tw / 2, mid - 1, 13, orange, tw - 94, true, 1);
         else if (!Music.Present && P.Idle == 0) Label(DateTime.Now.ToString("HH:mm"), tw / 2, mid - 1, Math.Min(17, th * .41), white, 80, true, 1);
+        if (P.Vpn && P.VpnIndicator && app.Vpn.State==VpnState.Connected && tw>=175)
+            Symbols.Draw(dc,"shield",Music.Present ? 53 : tw-40,mid,13,green);
         if (mic) Dot(Sound.MicMuted ? pink : orange, Music.Present ? tw - 54 : tw - 19, mid, 3.8);
         if (!Music.Present && app.Shelf.Count > 0) Symbols.Draw(dc, "folder", 21, mid, 16, blue);
     }
+    Brush VpnInk => app.Vpn.State switch { VpnState.Connected=>green,VpnState.Error=>pink,
+        VpnState.Connecting or VpnState.Disconnecting=>blue,_=>muted };
     void Toolbar()
     {
         double y = th - 29;
         Box(glass, 20, y - 25, tw - 40, 1, 0);
-        string[] names = ["music", "timer", "stats", "folder", "clipboard"];
-        double x = 39;
+        string[] names = ["music", "timer", "stats", "folder", "clipboard", "languages", "scan", "shield"];
+        double x = 32;
         foreach (var name in names)
         {
             if (name == "timer" && !P.Clocks || name == "stats" && !P.Stats || name == "folder" && !P.Files) continue;
-            Button(name, name == "music" && !Music.Present ? "clock" : name, x, y, state == name ? white : muted, 18, 34, state == name);
+            if (name == "languages" && !P.Translator || name == "scan" && !P.ScreenOcr || name == "shield" && !P.Vpn) continue;
+            var ink = name == "shield" && P.VpnIndicator ? VpnInk : state == name ? white : muted;
+            Button(name, name == "music" && !Music.Present ? "clock" : name, x, y, ink, 18, 33, state == name);
+            if (name=="shield" && app.Vpn.Busy && P.Motion)
+            {
+                double direction = app.Vpn.State==VpnState.Disconnecting ? -1 : 1;
+                double a = Environment.TickCount64 * .006 * direction;
+                Dot(blue, x+12*Math.Cos(a), y+12*Math.Sin(a), 1.8);
+            }
             if (name == "timer" && C.Live || name == "folder" && app.Shelf.Count > 0) Dot(name == "timer" ? orange : blue, x + 11, y - 9, 3);
-            x += 42;
+            x += 37;
+            if (name=="clipboard" && (P.Translator || P.ScreenOcr || P.Vpn))
+            {
+                Box(glass,x-13,y-9,1,18,.5);
+                x+=10;
+            }
         }
         Button("pin", "pin", tw - 78, y, P.Pinned ? blue : muted, 18, 34, P.Pinned);
         Button("settings", "settings", tw - 36, y, muted, 21);
@@ -377,6 +394,7 @@ internal sealed partial class IslandView
             "mute" or "micoff" => pink,
             "battery" or "bolt" => green,
             "usb" => purple,
+            "shield" => VpnInk,
             "bluetooth" or "headphones" => blue,
             _ => white
         };

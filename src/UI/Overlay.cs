@@ -10,6 +10,7 @@ internal sealed class Overlay : Window
     readonly App owner;
     readonly Grid layout = new();
     Grid? layer;
+    internal ToolPanel? Tool { get; private set; }
     internal ClipPanel? Board { get; private set; }
     PasteTarget target;
     internal bool DialogOpen;
@@ -31,7 +32,7 @@ internal sealed class Overlay : Window
         layout.Children.Add(Panel);
         Deactivated += (_, _) => Dispatcher.InvokeAsync(() =>
         {
-            if (!IsActive && !DialogOpen && Board != null && !Board.MenuOpen) CloseBoard(false);
+            if (!IsActive && !DialogOpen && Panel.BoardOpen && Board?.MenuOpen != true && Tool?.MenuOpen != true) CloseBoard(false);
         }, DispatcherPriority.Background);
         hwnd = new WindowInteropHelper(this).EnsureHandle();
         Native.Overlay(hwnd);
@@ -42,13 +43,37 @@ internal sealed class Overlay : Window
     }
     internal void OpenBoard(bool activate = true)
     {
-        if (Board != null) return;
+        if (Panel.BoardOpen) return;
         target = activate ? PasteTarget.Remember() : default;
         double maxH = Screen.WorkingArea.Height / Native.Scale(Screen) - owner.P.Offset - 22;
         var size = new Size(Math.Min(504, Width - 26), Math.Clamp(maxH, 240, 454));
         Panel.BoardSize = size;
         var board = Board = new ClipPanel(owner, this) { Width = size.Width, Height = size.Height,
             VerticalAlignment = VerticalAlignment.Top, Margin = new(0, owner.P.Offset, 0, 0) };
+        Mount(board,activate);
+    }
+    internal void OpenTool(ToolKind kind, string text = "", bool run = false, byte[]? image = null, bool activate = true)
+    {
+        if (Panel.BoardOpen) CloseBoard(false,true);
+        target = activate ? PasteTarget.Remember() : default;
+        var tool = Tool = new ToolPanel(owner,this,kind)
+        {
+            VerticalAlignment=VerticalAlignment.Top, Margin=new(0,owner.P.Offset,0,0)
+        };
+        ResizeTool(kind == ToolKind.Vpn ? 388 : 472,kind switch { ToolKind.Translator=>348,ToolKind.Vpn=>222,_=>268 });
+        Mount(tool,activate);
+        tool.Start(text,run,image);
+    }
+    internal void ResizeTool(double width, double height)
+    {
+        if (Tool == null) return;
+        Tool.Width = Math.Min(width,Width-28);
+        Tool.Height = Math.Min(height,Math.Max(216,Screen.WorkingArea.Height / Native.Scale(Screen) - owner.P.Offset - 22));
+        Panel.BoardSize = new(Tool.Width, Tool.Height);
+        if (Panel.BoardOpen) owner.Refresh();
+    }
+    void Mount(FrameworkElement board, bool activate)
+    {
         layer = new Grid { Background = Brushes.Transparent };
         layer.Children.Add(board);
         layout.Children.Add(layer);
@@ -59,17 +84,16 @@ internal sealed class Overlay : Window
         if (activate)
         {
             Native.ActivatePanel(hwnd); Focusable = true; Activate();
-            Dispatcher.InvokeAsync(() => Board?.FocusSearch(), DispatcherPriority.Input);
+            Dispatcher.InvokeAsync(() => { Board?.FocusSearch(); Tool?.FocusInput(); }, DispatcherPriority.Input);
         }
     }
     void ClipLayer(Geometry clip) { if (layer != null) layer.Clip = clip; }
     internal void CloseBoard(bool restore = true, bool instant = false)
     {
-        if (Board == null || layer == null) return;
+        if (!Panel.BoardOpen || layer == null) return;
         var exiting = layer;
-        var old = Board;
-        Board = null; Panel.BoardOpen = false;
-        old.Detach();
+        Board?.Detach(); Tool?.Detach();
+        Board = null; Tool = null; Panel.BoardOpen = false;
         exiting.IsHitTestVisible = false;
         Focusable = false;
         if (IsLoaded) Native.Overlay(hwnd);
@@ -82,7 +106,7 @@ internal sealed class Overlay : Window
         if (instant || !owner.P.Motion) Remove();
         else
         {
-            var animation = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(115 / owner.P.Speed));
+            var animation = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(205 / owner.P.Speed));
             animation.Completed += (_, _) => Remove();
             exiting.BeginAnimation(OpacityProperty, animation);
         }

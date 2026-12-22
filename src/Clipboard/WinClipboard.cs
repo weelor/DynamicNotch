@@ -112,7 +112,7 @@ internal static class WinClipboard
         }
         throw new IOException();
     }
-    internal static async Task<Capture?> Read(uint sequence, Options opt, nint foreground, CancellationToken token)
+    internal static async Task<Capture?> Read(uint sequence, Options opt, nint foreground, CancellationToken token, uint expectedPid = 0)
     {
         var active = ProcessName(foreground, out _);
         if (Blocked(active, opt.Excluded) || sequence != GetClipboardSequenceNumber()) return null;
@@ -124,6 +124,7 @@ internal static class WinClipboard
         {
             if (sequence != GetClipboardSequenceNumber()) return null;
             source = ProcessName(GetClipboardOwner(), out pid);
+            if (expectedPid != 0 && pid != expectedPid) return null;
             if (Blocked(source, opt.Excluded) || source.Length == 0 && opt.Excluded.Trim().Length != 0) return null;
             token.ThrowIfCancellationRequested();
             raw = new Reader(IsClipboardFormatAvailable, GetClipboardData).Snapshot(opt);
@@ -131,7 +132,7 @@ internal static class WinClipboard
         finally { CloseClipboard(); }
         token.ThrowIfCancellationRequested();
         var data = raw?.Decode();
-        return data == null ? null : new(data, source, SourceIcon(source, pid));
+        return data == null ? null : new(data, source, expectedPid == 0 ? SourceIcon(source, pid) : null);
     }
 
     // Snapshot while the clipboard is locked. Decode and encode pixels after releasing it.

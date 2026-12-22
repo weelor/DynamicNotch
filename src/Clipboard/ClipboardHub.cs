@@ -15,6 +15,7 @@ internal sealed class ClipboardHub : IDisposable
     ClipPolicy? policy;
     (bool enabled, bool privacy, bool locked, DateTime resume) mode;
     uint last;
+    internal bool SelectionInProgress;
     bool listening, disposed, locked;
     int pending;
     (uint seq, nint foreground)? newest;
@@ -78,7 +79,7 @@ internal sealed class ClipboardHub : IDisposable
     }
     nint Hook(nint h, int message, nint wp, nint lp, ref bool handled)
     {
-        if (message != 0x31D || !listening || options == null || locked || disposed || p.ClipPrivate || !p.ClipHistory || Paused) return 0;
+        if (message != 0x31D || SelectionInProgress || !listening || options == null || locked || disposed || p.ClipPrivate || !p.ClipHistory || Paused) return 0;
         var seq = WinClipboard.GetClipboardSequenceNumber();
         if (seq != last)
         {

@@ -54,7 +54,7 @@ internal sealed partial class IslandView : FrameworkElement
         }, true);
         leave = Pulse(290, Collapse, true);
         MouseEnter += (_, _) => { leave.Stop(); if (state == "compact" && P.Hover) hover.Restart(); };
-        MouseLeave += (_, _) => { hover.Stop(); hot = ""; if (!IsMouseCaptured) leave.Restart(); InvalidateVisual(); };
+        MouseLeave += (_, _) => { hover.Stop(); hot = ""; ToolTip = null; if (!IsMouseCaptured) leave.Restart(); InvalidateVisual(); };
         MouseMove += Move;
         MouseLeftButtonDown += Down; MouseLeftButtonUp += Up;
         MouseRightButtonUp += (_, _) => app.Menu();
@@ -116,7 +116,17 @@ internal sealed partial class IslandView : FrameworkElement
         }
         Adjust(pt);
         var target = At(pt);
-        if (hot != target) { hot = target; hoverAlpha = 0; Cursor = target != "" ? Cursors.Hand : Cursors.Arrow; Animate(); }
+        if (hot != target)
+        {
+            ToolTip = target switch
+            {
+                "languages" => T("Переводчик","Translator") + "   " + P.TranslateKey,
+                "scan" => T("Текст с экрана","Screen OCR") + "   " + P.OcrKey,
+                "shield" => "VPN   " + P.VpnKey,
+                "clipboard" => T("Буфер обмена","Clipboard") + "   " + P.ClipKey,
+                "settings" => T("Настройки","Settings") + "   " + P.SettingsKey, _ => null
+            };
+            hot = target; hoverAlpha = 0; Cursor = target != "" ? Cursors.Hand : Cursors.Arrow; Animate(); }
     }
     void Adjust(Point pt)
     {
@@ -144,6 +154,9 @@ internal sealed partial class IslandView : FrameworkElement
         var n = app.Banners.Active;
         switch (action)
         {
+            case "languages": app.OpenUtility(ToolKind.Translator,this); break;
+            case "scan": app.Region(false); break;
+            case "shield": app.OpenUtility(ToolKind.Vpn,this); break;
             case "clipboard": app.ToggleClipboard(this); break;
             case "surface":
                 if (n?.Icon == "clipboard") { app.ToggleClipboard(this); break; }
@@ -228,6 +241,7 @@ internal sealed partial class IslandView : FrameworkElement
             "stats" => (Math.Max(368, P.Width), 194d),
             _ => (Math.Max(376, P.Width), 182d)
         };
+        if (next is "music" or "timer" or "stats" or "folder" && (P.Translator || P.ScreenOcr || P.Vpn)) tw = Math.Max(tw,414);
         ty = th == 5 ? 0 : P.Offset;
         tr = Math.Min(th / 2, P.Radius * (next == "compact" ? 1 : 1.55));
         string signature = next == "notice" ? next + n!.Icon + n.Id : next;
@@ -239,6 +253,7 @@ internal sealed partial class IslandView : FrameworkElement
         {
             if (state == "notice") texts.Clear();
             previous = state == "notice" && (P.Private || lastState == "noticeclipboard") ? null : content; fade = initialized && P.Motion ? 0 : 1; hot = "";
+            if (signature != lastState) ToolTip = null;
             lastTrack = track; lastState = signature;
             glide = 0;
         }
@@ -288,6 +303,7 @@ internal sealed partial class IslandView : FrameworkElement
             if (Math.Abs(aim - bars[i]) > .003) live = true;
         }
 
+        if (P.Motion && P.Vpn && app.Vpn.Busy && state is "music" or "timer" or "stats" or "folder") live=true;
         if (!live && (!spectrum || !Sound.Analysis.Audible) && glide >= 1 && hoverAlpha >= 1)
         {
             CompositionTarget.Rendering -= Frame; subscribed = false;

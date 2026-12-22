@@ -40,6 +40,12 @@ internal readonly record struct PasteTarget(nint Window, uint Pid, nint Control)
         if (Window == 0 || WinClipboard.GetWindowThreadProcessId(Window, out uint pid) == 0 || Pid != pid) return false;
         return Native.Foreground == Window || SetForegroundWindow(Window);
     }
+    internal bool CopySelection()
+    {
+        if (Window == 0 || Remember() != this || new[] {16,17,18,91,92,84}.Any(k => GetAsyncKeyState(k) < 0)) return false;
+        KeyInput Key(ushort key, bool up = false) => new() { Type = 1, Key = key, Flags = up ? 2u : 0 };
+        return SendInput(4,[Key(17),Key(67),Key(67,true),Key(17,true)],Marshal.SizeOf<KeyInput>()) == 4;
+    }
     internal async Task<bool> Paste(uint sequence)
     {
         if (!Restore()) return false;

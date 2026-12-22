@@ -4,7 +4,7 @@ using Microsoft.Win32;
 
 namespace DynamicNotch;
 
-internal sealed class App : Application
+internal sealed partial class App : Application
 {
     internal Preferences P = Preferences.Load();
     internal Chrono Timekeeper = new();
@@ -64,6 +64,13 @@ internal sealed class App : Application
         Audio = new(); Feed = new(P); Banners = new(P);
         Desk = new(P) { Focus = FocusChanged, Displays = rebuild.Restart, Resume = Audio.Reconnect, Notify = SystemNotice, Hotkey = Key };
         Clips = new(P, Desk.Source);
+        Vpn = new(P);
+        Vpn.Changed += Refresh;
+        Vpn.Notify += n =>
+        {
+            if (!locked && Screens.Any(w=>w.IsVisible) && Banners.Active?.Toast != true) Banners.Push(n);
+        };
+        Vpn.Configure();
         Clips.Copied += n =>
         {
             if (!locked && Screens.Any(w => w.IsVisible) && !Screens.Any(w => w.Panel.Busy) &&
@@ -95,6 +102,7 @@ internal sealed class App : Application
         if (args.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.SessionUnlock)
         {
             locked = args.Reason == SessionSwitchReason.SessionLock;
+            if (locked) StopRequest();
             Clips.Configure(locked);
             Banners.Clear(); FocusChanged();
         }
@@ -121,6 +129,7 @@ internal sealed class App : Application
     }
     internal void Key(int id)
     {
+        if (id >= 5) { ToolKey(id); return; }
         if (id == 4) { ToggleClipboard(); return; }
         if (id == 1) { foreach (var o in Screens) o.Panel.Toggle(); Refresh(); }
         if (id == 2) Pin();
@@ -130,7 +139,11 @@ internal sealed class App : Application
     {
         if (closed || Sleeping || locked) return;
         var open = Screens.FirstOrDefault(w => w.Panel.BoardOpen);
-        if (open != null) { open.CloseBoard(); return; }
+        if (open != null)
+        {
+            if (open.Board != null) { open.CloseBoard(); return; }
+            open.CloseBoard(false,true);
+        }
         var visible = Screens.Where(w => w.IsVisible).ToArray();
         var monitor = Forms.Screen.FromHandle(Native.Foreground);
         var host = visible.FirstOrDefault(w => w.Panel == origin)
@@ -161,6 +174,9 @@ internal sealed class App : Application
         }
         Add(T("Настройки…", "Settings…"), Settings);
         Add(T("Буфер обмена", "Clipboard"), () => ToggleClipboard());
+        if (P.Translator) Add(T("Переводчик","Translator"), () => OpenUtility(ToolKind.Translator));
+        if (P.ScreenOcr) Add(T("Текст с экрана","Screen OCR"), () => Region(false));
+        if (P.Vpn) Add("VPN", () => OpenUtility(ToolKind.Vpn));
         Add(T("Закрепить", "Pin open"), Pin, P.Pinned);
         Add(T("Плавающий островок", "Floating island"), () => { P.Island = !P.Island; Changed(); }, P.Island);
         Add(Sleeping ? T("Показать", "Show") : T("Скрыть", "Hide"), () => { Sleeping = !Sleeping; FocusChanged(); });
@@ -191,6 +207,8 @@ internal sealed class App : Application
     {
         P.Normalize(); English = P.EnglishUI;
         if (keys) KeyError = Desk.Keys();
+        Vpn.Configure();
+        foreach (var w in Screens) if (w.Tool != null && !Available(w.Tool.Kind)) w.CloseBoard(false);
         Clips.Configure(locked);
         if (privacy) Banners.Clear();
         else if (Banners.Active?.Icon == "clipboard" && (!P.ClipAlerts || !P.ClipHistory || P.ClipPrivate || Clips.Paused || !P.ClipPreview)) Banners.Next();
@@ -253,6 +271,7 @@ internal sealed class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         closed = true;
+        StopRequest(); Vpn.Dispose();
         SystemEvents.SessionSwitch -= Session;
         save.Stop(); clock.Stop(); rebuild.Stop(); stats.Stop();
         Save();

@@ -18,3 +18,5 @@ settings.json*
 **/clip_*.png
 *.pfx
 *.key
+*.dpapi
+*.dpapi.tmp

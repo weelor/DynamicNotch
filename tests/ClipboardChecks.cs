@@ -111,8 +111,8 @@ internal partial class Checks
         panel.Cards.SelectedItems.Add(panel.Cards.Items[0]); panel.Cards.SelectedItems.Add(panel.Cards.Items[1]);
         Check(panel.Cards.SelectedItems.Count==2 && panel.DeleteSelection.IsEnabled, "multi-select controls");
         Click(panel.SelectMany);
-        Check(app.P.ClipKey == "Ctrl+Alt+V", "default clipboard hotkey");
-        Console.WriteLine(app.KeyError.Contains(app.P.ClipKey) ? "Shortcut already registered by another process" : "Ctrl+Alt+V registered");
+        Check(app.P.ClipKey == "Ctrl+Alt+B", "default clipboard hotkey");
+        Console.WriteLine(app.KeyError.Contains(app.P.ClipKey) ? "Shortcut already registered by another process" : "Ctrl+Alt+B registered");
         panel.Search.Text = "materials"; await Task.Delay(400);
         Check(panel.Cards.Items.Count == 1,"search within file list");
         panel.Search.Clear(); await Task.Delay(180);

@@ -204,10 +204,10 @@ internal partial class Checks
         player.Source = null;
         await Task.Delay(400);
     }
-    static void Snapshot(FrameworkElement element, string name)
+    static void Snapshot(FrameworkElement element, string name, int? height = null)
     {
         element.UpdateLayout();
-        var bmp = new RenderTargetBitmap((int)element.ActualWidth, (int)element.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        var bmp = new RenderTargetBitmap((int)element.ActualWidth, height ?? (int)element.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(element);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bmp));
@@ -314,6 +314,12 @@ internal partial class Checks
                     result = 0;
                     return;
                 }
+                if (args.Contains("--tools"))
+                {
+                    await CheckTools(app,args.Contains("--online"));
+                    result = 0;
+                    return;
+                }
                 if (args.Contains("--clips-only"))
                 {
                     await CheckClips(app);
@@ -416,14 +422,14 @@ internal partial class Checks
                 for (int lang = 0; lang < 2; lang++)
                 {
                     English = lang == 1;
-                    for (int i = 0; i < 9; i++)
+                    for (int i = 0; i < 12; i++)
                     {
                         app.Options!.Page(i);
                         await Task.Delay(190);
                         Snapshot((FrameworkElement)app.Options.Content, $"settings{lang}-{i}");
                     }
                 }
-                Check(true, "settings render, 9 pages in 2 languages");
+                Check(true, "settings render, 12 pages in 2 languages");
                 app.Options!.Close();
                 app.P.Island = true; app.P.Motion = true;
                 await CheckHover(app, panel, false);
