@@ -2,10 +2,11 @@
 
 Панель у верхней границы экрана с управлением музыкой, умным буфером обмена, переводчиком, распознаванием текста, VPN и уведомлениями. Можно выбрать чёлку Notch или плавающий Island. Интерфейс на русском и английском языках.
 
-**Версия 1.2.1 для Windows 11 x64** · [Скачать EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.1/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.1/DynamicNotch-1.2.1-win-x64.zip) · [MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.1/DynamicNotch.msix) · [Установщик MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.1/Install-MSIX.ps1) · [Все версии](https://github.com/weelor/DynamicNotch/releases)
+**Версия 1.2.2 для Windows 11 x64** · [Скачать EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.2/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.2/DynamicNotch-1.2.2-win-x64.zip) · [MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.2/DynamicNotch.msix) · [Установщик MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.2/Install-MSIX.ps1) · [Все версии](https://github.com/weelor/DynamicNotch/releases)
 
 | Версия | Что изменилось | Скачать для Windows x64 |
 | --- | --- | --- |
+| [1.2.2](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.2) | Предпросмотр копирования, выбор VPN-клиента в острове и поддержка INCY | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.2/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.2/DynamicNotch-1.2.2-win-x64.zip) |
 | [1.2.1](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.1) | Кнопка подключения через Happ и определение версии клиента | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.1/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.1/DynamicNotch-1.2.1-win-x64.zip) |
 | [1.2.0](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.0) | Перевод выделенного текста, OCR области экрана, Windows VPN и открытие Happ | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.0/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.0/DynamicNotch-1.2.0-win-x64.zip) |
 | [1.1.0](https://github.com/weelor/DynamicNotch/releases/tag/v1.1.0) | Умный буфер обмена, локальный OCR, зашифрованная история и добровольный импорт | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.1.0/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.1.0/DynamicNotch-1.1.0-win-x64.zip) |
@@ -59,7 +60,11 @@ Get-FileHash .\out\Portable\DynamicNotch.exe, .\out\DynamicNotch.msix -Algorithm
 
 ### VPN
 
-**Ctrl + Alt + V** переключает доступное подключение Windows VPN. При отсутствии профиля или выборе Happ открывается виджет. Встроенный клиент Windows использует только существующие VPN-профили с настроенной авторизацией. Состояние, длительность и события приходят из Windows RAS. Остров не создаёт профили и не запрашивает пароль.
+Нажмите на щит в раскрытом острове и выберите приложение в меню **«Клиент»**. Выбор сохраняется и действует также в «Настройки → VPN». Для Happ и INCY сочетание **Ctrl + Alt + V** открывает виджет. Смена клиента сама по себе не запускает подключение и не отключает другой VPN.
+
+**INCY Desktop**. Для работы нужен [официальный клиент Windows](https://github.com/INCY-DEV/incy-platforms) с настроенным профилем. Кнопки **«Подключить»** и **«Отключить»** отправляют [документированные команды](https://docs.incy.cc/deep-links/) через обработчик ссылок `incy://` в Windows. Если клиент установили при открытой карточке, нажмите **«Проверить снова»**. Выбрать профиль и проверить результат можно через **«Открыть INCY»**. Приложение не читает конфигурацию клиента и не определяет состояние соединения по запущенному процессу.
+
+**Windows VPN**. Сочетание **Ctrl + Alt + V** переключает доступное подключение. При отсутствии профиля открывается виджет. Встроенный клиент Windows использует только существующие VPN-профили с настроенной авторизацией. Состояние, длительность и события приходят из Windows RAS. Остров не создаёт профили и не запрашивает пароль.
 
 **Happ**. Выберите Happ в «Настройки → VPN» и нажмите **Ctrl + Alt + V**. Появится карточка с версией клиента. Кнопка **«Подключить»** отправляет [команду запуска подключения](https://github.com/Happ-proxy/happ-desktop/releases/tag/4.6.1) для выбранного в Happ профиля. Открытие виджета само по себе команду не отправляет. Кнопка доступна с версии 4.6.1 при стандартной установке в `%ProgramFiles%\FlyFrogLLC\Happ`. Для более старых и неопознанных версий остаётся кнопка **«Открыть Happ»**.
 
@@ -67,7 +72,7 @@ Get-FileHash .\out\Portable\DynamicNotch.exe, .\out\DynamicNotch.msix -Algorithm
 
 ## Умный буфер обмена
 
-Нажмите **Ctrl + Alt + B** или значок планшета в нижнем ряду развёрнутого острова. Чтобы начать запись, нажмите **«Включить историю»**. До этого Dynamic Notch не подписывается на события буфера. При включении сохраняются только новые копирования. Системное сочетание **Win + V** остаётся за Windows.
+Нажмите **Ctrl + Alt + B** или значок планшета в нижнем ряду развёрнутого острова. Чтобы начать запись, нажмите **«Включить историю»**. Сохраняются только новые копирования. Системное сочетание **Win + V** остаётся за Windows.
 
 ![Раздел буфера обмена в настройках](previews/ClipboardSettings.png)
 
@@ -90,7 +95,15 @@ Get-FileHash .\out\Portable\DynamicNotch.exe, .\out\DynamicNotch.msix -Algorithm
 
 ### Приватность и хранение
 
-В **Настройки → Буфер обмена** задайте типы записей, время показа, срок хранения и лимиты. По умолчанию после включения действуют 200 записей, 256 МБ, 30 дней и баннер на 1,75 с без подробностей. Разрешите предпросмотр отдельно для миниатюры, имени файла, цвета, домена или длины текста. Быстро следующие баннеры заменяют друг друга. Управление плеером, открытые виджеты и сообщения Windows имеют приоритет.
+В **Настройки → Буфер обмена** задайте типы записей, время показа, срок хранения и лимиты. По умолчанию после включения действуют 200 записей, 256 МБ, 30 дней и баннер на 1,75 с. Чтобы получать уведомления при выключенной записи, отдельно включите **«Показывать без истории»** и **«Уведомления при копировании»**. Если обе функции выключены, остров отписывается от событий буфера.
+
+В меню **«Предпросмотр»** выберите один из трёх вариантов.
+
+- **Только тип** — настройка по умолчанию. Содержимое скрыто.
+- **Подробности** — миниатюра с разрешением, имя файла, число файлов, цвет, домен или длина текста.
+- **С текстом** — дополнительно показывает начало текста или кода. Эту строку могут увидеть окружающие и участники демонстрации экрана.
+
+При быстрых копированиях обновляется один баннер. В раскрытом острове строка появляется под элементами управления. Нажмите на неё, чтобы открыть историю. Системные события имеют приоритет. Пока они на экране, последнее копирование ожидает до пяти секунд.
 
 Приватный режим останавливает запись до ручного выключения. Пауза действует 5, 15, 30 или 60 минут. Оба режима сохраняют доступ к предыдущим записям. Для исключений указывайте имена процессов через запятую. Учитываются [системные метки Windows](https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard-formats) и распространённые менеджеры паролей. Любой источник без метки может передать секрет как обычный текст, особенно в браузере. Для таких случаев используйте паузу.
 

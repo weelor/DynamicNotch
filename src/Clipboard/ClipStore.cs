@@ -132,7 +132,7 @@ internal sealed class ClipStore
         }
         return 0;
     });
-    long Insert(Sql db, Dictionary<long,ClipItem> rows, ClipData data, ClipInfo meta, DateTime utc, bool pinned, long edit)
+    long Insert(Sql db, Dictionary<long,ClipItem> rows, ClipData data, ClipInfo meta, DateTime utc, bool pinned, long edit, BitmapSource? preview = null)
     {
         var old = rows.Values.FirstOrDefault(x => x.Info.Key == meta.Key);
         ClipItem? edited = edit == 0 ? null : rows[edit];
@@ -147,7 +147,7 @@ internal sealed class ClipStore
         byte[] info = Seal(JsonSerializer.SerializeToUtf8Bytes(meta));
         var body = Seal(data.Data);
         byte[]? rich = data.Rtf == null ? null : Seal(data.Rtf);
-        byte[]? thumb = data.Kind == ClipKind.Image ? Seal(ClipData.Encode(ClipData.Decode(data.Data, 144))) : null;
+        byte[]? thumb = data.Kind == ClipKind.Image ? Seal(ClipData.Encode(preview ?? ClipData.Decode(data.Data, 144))) : null;
         db.Run("INSERT OR REPLACE INTO clips(id,stamp,pin,star,info,body) VALUES(?,?,?,?,?,?)", id, utc.Ticks, pin, star, info, body);
         if (rich != null) db.Run("UPDATE clips SET rtf=? WHERE id=?", rich, id);
         if (thumb != null) db.Run("UPDATE clips SET thumb=? WHERE id=?", thumb, id);
@@ -156,11 +156,11 @@ internal sealed class ClipStore
         return id;
     }
     public Task<Result> Save(ClipPolicy p, ClipData data, string source = "", byte[]? icon = null, long edit = 0,
-        CancellationToken token = default, DateTime? timestamp = null) =>
+        CancellationToken token = default, DateTime? timestamp = null, ClipInfo? info = null, BitmapSource? preview = null) =>
         Update(p, (db, rows) =>
         {
             if (data.Data.Length > p.MB * 1048576L) return -1;
-            return Insert(db, rows, data, data.Describe(source, icon), timestamp ?? DateTime.UtcNow, false, edit);
+            return Insert(db, rows, data, info ?? data.Describe(source, icon), timestamp ?? DateTime.UtcNow, false, edit, preview);
         }, token);
 
     // Called only after a file picker AND a separate user confirmation.

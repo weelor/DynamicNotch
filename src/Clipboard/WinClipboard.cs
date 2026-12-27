@@ -33,6 +33,12 @@ internal static class WinClipboard
         Png = RegisterClipboardFormat("PNG"), MimePng = RegisterClipboardFormat("image/png"), Rtf = RegisterClipboardFormat("Rich Text Format");
     internal record Options(bool Text, bool Images, bool Files, string Excluded);
     internal record Capture(ClipData Data, string Source, byte[]? Icon);
+    internal class Input
+    {
+        internal virtual uint Sequence => GetClipboardSequenceNumber();
+        internal virtual Task<Capture?> Snapshot(uint sequence, Options options, nint foreground, bool withIcon, CancellationToken token)
+            => Read(sequence, options, foreground, token, withIcon:withIcon);
+    }
     internal static bool Blocked(string name, string exclusions)
     {
         if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
@@ -112,7 +118,7 @@ internal static class WinClipboard
         }
         throw new IOException();
     }
-    internal static async Task<Capture?> Read(uint sequence, Options opt, nint foreground, CancellationToken token, uint expectedPid = 0)
+    internal static async Task<Capture?> Read(uint sequence, Options opt, nint foreground, CancellationToken token, uint expectedPid = 0, bool withIcon = true)
     {
         var active = ProcessName(foreground, out _);
         if (Blocked(active, opt.Excluded) || sequence != GetClipboardSequenceNumber()) return null;
@@ -132,7 +138,7 @@ internal static class WinClipboard
         finally { CloseClipboard(); }
         token.ThrowIfCancellationRequested();
         var data = raw?.Decode();
-        return data == null ? null : new(data, source, expectedPid == 0 ? SourceIcon(source, pid) : null);
+        return data == null ? null : new(data, source, withIcon && expectedPid == 0 ? SourceIcon(source, pid) : null);
     }
 
     // Snapshot while the clipboard is locked. Decode and encode pixels after releasing it.

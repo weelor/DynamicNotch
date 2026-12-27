@@ -182,7 +182,8 @@ internal sealed class Notices(Preferences prefs) : IDisposable
 internal sealed class BannerQueue
 {
     readonly Queue<Notice> queue = new();
-    readonly Timer expiry;
+    readonly Timer expiry, forgetCopy;
+    Notice? waitingCopy;
     readonly Preferences prefs;
     internal Notice? Active { get; private set; }
     internal DateTime? LastShown { get; private set; }
@@ -202,9 +203,26 @@ internal sealed class BannerQueue
         return true;
     }
     public event Action? Changed;
-    public BannerQueue(Preferences p) { prefs = p; expiry = Pulse(1000, Next, true); }
+    public BannerQueue(Preferences p)
+    {
+        prefs = p;
+        expiry = Pulse(1000, Next, true);
+        forgetCopy = Pulse(5000, () => waitingCopy = null, true);
+    }
+    public void DiscardCopy()
+    {
+        forgetCopy.Stop(); waitingCopy = null;
+        if (Active?.Icon == "clipboard") Next();
+    }
     public void Push(Notice n)
     {
+        if (n.Icon == "clipboard" && Active is { Icon: not "clipboard" })
+        {
+            // Let the current event finish. Keep only the most recent copy briefly.
+            waitingCopy = n;
+            forgetCopy.Restart();
+            return;
+        }
         if (n.Toast && (Active?.Id == n.Id || queue.Any(q => q.Id == n.Id))) return;
         if (Active != null && (Active.Toast || Active.Icon == "alarm") && n.Icon != "alarm")
         {
@@ -226,12 +244,18 @@ internal sealed class BannerQueue
         }
         Changed?.Invoke();
     }
-    public void Next() => Show(queue.TryDequeue(out var n) ? n : null);
+    public void Next()
+    {
+        if (queue.TryDequeue(out var n)) { Show(n); return; }
+        var copy = waitingCopy;
+        waitingCopy = null; forgetCopy.Stop();
+        Show(copy);
+    }
     public void Remove(uint id)
     {
         int count = queue.Count;
         while (count-- > 0) { var n = queue.Dequeue(); if (n.Id != id) queue.Enqueue(n); }
         if (Active?.Id == id) Next();
     }
-    public void Clear() { queue.Clear(); Show(null); }
+    public void Clear() { queue.Clear(); forgetCopy.Stop(); waitingCopy = null; Show(null); }
 }

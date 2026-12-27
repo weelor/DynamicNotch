@@ -123,10 +123,12 @@ internal static class WindowsVpn
     }
 }
 
-internal sealed class VpnService(Preferences p, Func<bool, bool>? launchHapp = null) : IDisposable
+internal sealed class VpnService(Preferences p, Func<bool, bool>? launchHapp = null, IncyClient? incy = null) : IDisposable
 {
     readonly Func<bool, bool> startHapp = launchHapp ?? HappClient.Launch;
-    internal string Client => p.VpnClient == "Auto" ? HappClient.Installed ? "Happ" : "Windows" : p.VpnClient;
+    internal IncyClient Incy { get; } = incy ?? new();
+    internal string Client => p.VpnClient == "Auto" ? HappClient.Installed ? "Happ" : Incy.Available ? "INCY" : "Windows" : p.VpnClient;
+    internal string[] Clients => HappClient.Installed || p.VpnClient=="Happ" ? ["Windows","Happ","INCY"] : ["Windows","INCY"];
     internal VpnState State { get; private set; } = VpnState.Unavailable;
     internal string[] Profiles { get; private set; } = [];
     internal string Active { get; private set; } = "";
@@ -138,7 +140,9 @@ internal sealed class VpnService(Preferences p, Func<bool, bool>? launchHapp = n
         VpnState.Connected => T("Подключено","Connected"), VpnState.Offline => T("VPN выключен","VPN off"),
         VpnState.Connecting => T("Подключение…","Connecting…"), VpnState.Disconnecting => T("Отключение…","Disconnecting…"),
         VpnState.Error => T("Ошибка VPN","VPN error") + (error == 0 ? "" : $" · {error}"),
-        _ when Client!="Happ" => T("Нет профиля Windows","No Windows profile"),
+        _ when Client=="INCY" => Incy.Available ? T("Статус подключения в INCY","Check status in INCY")
+            : T("INCY не найден","INCY not detected"),
+        _ when Client=="Windows" => T("Нет профиля Windows","No Windows profile"),
         _ when !HappClient.Installed => T("Приложение не найдено","App not found"),
         _ => T("Статус подключения в Happ","Check status in Happ")
     };
@@ -151,8 +155,9 @@ internal sealed class VpnService(Preferences p, Func<bool, bool>? launchHapp = n
     int generation, error;
     bool switching, loaded, disposed;
     string mode = "";
-    internal void Configure()
+    internal void Configure(bool discover=false)
     {
+        if (p.Vpn && (discover || mode=="")) Incy.Refresh();
         var next = p.Vpn ? Client : "";
         if (mode == next || disposed) return;
         Stop(); mode = next;
@@ -203,14 +208,18 @@ internal sealed class VpnService(Preferences p, Func<bool, bool>? launchHapp = n
         if (request != generation) return;
         switching=false; await Refresh(rc);
     }
-    internal async Task<bool> RequestHappConnection()
+    internal Task<bool> RequestHappConnection() => RequestClient("Happ",()=>startHapp(true));
+    internal Task<bool> RequestIncy(bool connect) => RequestClient("INCY",
+        ()=>Incy.Launch(connect ? IncyAction.Connect : IncyAction.Disconnect));
+    async Task<bool> RequestClient(string client, Func<bool> dispatch)
     {
-        if (disposed || !p.Vpn || mode!="Happ" || Client!="Happ" || switching) return false;
+        if (disposed || !p.Vpn || mode!=client || Client!=client || switching) return false;
         // Launching a handler gives no confirmation that a tunnel is active.
         // Keep State unavailable and leave the RAS toggle and indicators alone.
         switching=true;
         int request=++generation;
-        try { return await Task.Run(()=>startHapp(true)); }
+        try { return await Task.Run(dispatch); }
+        catch { return false; }
         finally { if (request==generation) switching=false; }
     }
     internal bool Open()
@@ -218,6 +227,7 @@ internal sealed class VpnService(Preferences p, Func<bool, bool>? launchHapp = n
         try
         {
             if (Client=="Happ") return startHapp(false);
+            if (Client=="INCY") return Incy.Launch(IncyAction.Open);
             using var process = Process.Start(new ProcessStartInfo("ms-settings:network-vpn") { UseShellExecute=true });
             return true;
         }

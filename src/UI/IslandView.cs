@@ -25,7 +25,8 @@ internal sealed partial class IslandView : FrameworkElement
     readonly double[] bars = new double[7];
     readonly List<(Rect area, string action)> actions = [];
     internal bool Manual, BoardOpen;
-    internal bool Busy => BoardOpen || over || Expanded || Adjusting || IsMouseCaptured;
+    internal bool InlineCopy { get; private set; }
+    Notice? displayedCopy;
     internal Size BoardSize { get; set; } = new(504, 454);
     internal event Action<Geometry>? BoardClip;
     void SyncClip()
@@ -159,7 +160,8 @@ internal sealed partial class IslandView : FrameworkElement
             case "shield": app.OpenUtility(ToolKind.Vpn,this); break;
             case "clipboard": app.ToggleClipboard(this); break;
             case "surface":
-                if (n?.Icon == "clipboard") { app.ToggleClipboard(this); break; }
+                if (n?.Icon == "clipboard" && !InlineCopy) { app.ToggleClipboard(this); break; }
+                if (InlineCopy) { Manual=true; break; }
                 if (n != null)
                 {
                     if (n.Toast && n.AppId.Length > 0) Launch.Open(@"shell:AppsFolder\" + n.AppId);
@@ -223,12 +225,20 @@ internal sealed partial class IslandView : FrameworkElement
         var n = app.Banners.Active;
         // Hover never opens the full widget deck. Explicit actions and drops still do.
         if (!P.Hover) over = false;
-        string next = BoardOpen ? "board" : n != null ? "notice" : Expanded ? page : over ? "preview" : "compact";
+        bool wasInline = InlineCopy;
+        InlineCopy = !BoardOpen && n?.Icon=="clipboard" && (Expanded || over);
+        var copy = !BoardOpen && n?.Icon=="clipboard" ? n : null;
+        if (!ReferenceEquals(displayedCopy,copy))
+        {
+            if (displayedCopy != null) texts.Clear();
+            displayedCopy=copy;
+        }
+        string next = BoardOpen ? "board" : n != null && !InlineCopy ? "notice" : Expanded ? page : over ? "preview" : "compact";
         bool idle = !Music.Present && !C.Live && !(P.Mic && Sound.MicActive);
         (tw, th) = next switch
         {
             "board" => (BoardSize.Width, BoardSize.Height),
-            "notice" when n!.Icon == "clipboard" => (Math.Max(P.Width, n.Detail.Length == 0 ? 244d : 310d), 58d),
+            "notice" when n!.Icon == "clipboard" => (Math.Max(P.Width, n.Detail.Length == 0 ? 298d : 346d), 58d),
             "compact" when idle && P.Idle == 2 => (96d, 5d),
             "compact" => (P.Width, P.Height),
             "preview" when Music.Present => (408d, 96d),
@@ -242,6 +252,11 @@ internal sealed partial class IslandView : FrameworkElement
             _ => (Math.Max(376, P.Width), 182d)
         };
         if (next is "music" or "timer" or "stats" or "folder" && (P.Translator || P.ScreenOcr || P.Vpn)) tw = Math.Max(tw,414);
+        if (InlineCopy)
+        {
+            th += 58;
+            if (!wasInline) glide = 0;
+        }
         ty = th == 5 ? 0 : P.Offset;
         tr = Math.Min(th / 2, P.Radius * (next == "compact" ? 1 : 1.55));
         string signature = next == "notice" ? next + n!.Icon + n.Id : next;
@@ -252,7 +267,7 @@ internal sealed partial class IslandView : FrameworkElement
         if (signature != lastState || track != lastTrack && next is ("music" or "preview" or "compact"))
         {
             if (state == "notice") texts.Clear();
-            previous = state == "notice" && (P.Private || lastState == "noticeclipboard") ? null : content; fade = initialized && P.Motion ? 0 : 1; hot = "";
+            previous = wasInline || state == "notice" && (P.Private || lastState == "noticeclipboard") ? null : content; fade = initialized && P.Motion ? 0 : 1; hot = "";
             if (signature != lastState) ToolTip = null;
             lastTrack = track; lastState = signature;
             glide = 0;

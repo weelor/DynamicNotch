@@ -53,6 +53,7 @@ internal partial class Checks
     static async Task CheckClips(App app)
     {
         CheckFormats();
+        await CheckCopyEvents();
         var w = app.Screens.First(); var hub = app.Clips;
         Check(!app.P.ClipHistory && !app.P.ClipPreview && hub.Usage == 0, "opt-in defaults, no database on startup");
         app.Music.Enable(false);
@@ -90,6 +91,23 @@ internal partial class Checks
         var db = File.ReadAllBytes(Path.Combine(Preferences.Folder,"clipboard.sqlite"));
         Check(db.AsSpan().IndexOf(Encoding.UTF8.GetBytes(sample).AsSpan()) < 0 && db.AsSpan().IndexOf(image.Data.AsSpan(0,16)) < 0, "no cleartext or PNG header in SQLite");
         Check(ClipboardHub.Banner(link.Info,false).Detail == "" && ClipboardHub.Banner(link.Info,true).Detail == "learn.microsoft.com","safe banner default and explicit preview");
+        var sentence=ClipData.FromText("Текст из буфера обмена").Describe();
+        var shown=ClipboardHub.Banner(sentence,true,showText:true);
+        Check(shown.Detail==sentence.Label && !ClipboardHub.Banner(sentence,true).Detail.Contains("Текст"),"text preview requires explicit choice");
+        Check(ClipboardHub.Banner(ClipData.Files([@"C:\Test\notes.txt"]).Describe(),true).Detail=="notes.txt","single file banner has no directory");
+        app.Banners.Push(new("volume","",Value:.5));
+        app.Banners.Push(ClipboardHub.Banner(link.Info,true)); app.Banners.Push(shown);
+        Check(app.Banners.Active?.Icon=="volume","copy does not interrupt volume");
+        app.Banners.Next(); Check(app.Banners.Active==shown,"latest copy shown after brief event");
+        await Task.Delay(550); Snapshot((FrameworkElement)w.Content,"live-copy",106);
+        app.P.Pinned=true; app.Refresh(); await Task.Delay(560);
+        Check(w.Panel.InlineCopy && w.Panel.Inside(new(w.Width/2,234)),"copy below pinned panel");
+        Snapshot((FrameworkElement)w.Content,"pinned-copy",292);
+        app.Banners.Next(); app.P.Pinned=false; app.Refresh();
+        Check(!w.Panel.InlineCopy && app.Banners.Active==null,"no backlog of older copies");
+        app.Banners.Push(new("bell","",Id:221)); app.Banners.Push(shown);
+        app.Banners.DiscardCopy(); app.Banners.Next();
+        Check(app.Banners.Active==null,"privacy removes pending copy");
         app.Banners.Push(ClipboardHub.Banner(link.Info,true));
         app.Banners.Push(ClipboardHub.Banner(picture.Info,true,ClipData.Decode(image.Data,120)));
         await Task.Delay(550); Snapshot((FrameworkElement)w.Content,"copy-banner");

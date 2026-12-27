@@ -162,6 +162,14 @@ internal sealed partial class IslandView
                     Toolbar();
                     break;
             }
+            if (InlineCopy && displayedCopy != null)
+            {
+                dc.PushTransform(new TranslateTransform(0, th-58));
+                Box(glass, 20, 0, tw-40, 1, 0);
+                Banner(displayedCopy);
+                dc.Pop();
+                Hit("clipboard", 0, th-58, tw, 58);
+            }
             dc.Pop();
         }
         content = layer;
@@ -198,7 +206,7 @@ internal sealed partial class IslandView
         VpnState.Connecting or VpnState.Disconnecting=>blue,_=>muted };
     void Toolbar()
     {
-        double y = th - 29;
+        double y = th - 29 - (InlineCopy ? 58 : 0);
         Box(glass, 20, y - 25, tw - 40, 1, 0);
         string[] names = ["music", "timer", "stats", "folder", "clipboard", "languages", "scan", "shield"];
         double x = 32;
@@ -365,8 +373,9 @@ internal sealed partial class IslandView
             if (n.Logo != null) Image(n.Logo, 17, 12, 34, 8);
             else if (n.AppName == "color" && n.Detail.Length > 0) Dot(new SolidColorBrush((Color)ColorConverter.ConvertFromString(n.Detail)), 34, 29, 13);
             else Symbols.Draw(dc, n.AppName, 34, 29, 23, blue);
-            Label(n.Title, 62, n.Detail.Length > 0 ? 19 : 29, 14, white, tw - 112, true);
-            Label(n.Detail, 62, 38, 12, muted, tw - 112);
+            bool details = n.Detail.Length > 0;
+            Label(n.Title, 62, details ? 18 : 29, details ? 12 : 14, details ? muted : white, tw - 112, !details);
+            Label(n.Detail, 62, 37, 14, white, tw - 112, true);
             var progress = P.Motion ? 1 - Math.Pow(1 - glide, 4) : 1;
             dc.PushOpacity(progress);
             Dot(Ink(0x55E39B, 42), tw - 31, 29, 13 * progress);

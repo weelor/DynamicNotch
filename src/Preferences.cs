@@ -80,6 +80,8 @@ internal sealed class Preferences
     public bool ClipHistory { get; set; }
     public bool ClipAlerts { get; set; } = true;
     public bool ClipPreview { get; set; }
+    public bool ClipTextPreview { get; set; }
+    public bool ClipLive { get; set; }
     public double ClipSeconds { get; set; } = 1.75;
     public int ClipLimit { get; set; } = 200;
     public int ClipMB { get; set; } = 256;
@@ -147,7 +149,7 @@ internal sealed class Preferences
         }
         TranslateKey ??= ""; OcrKey ??= ""; RegionTranslateKey ??= ""; VpnKey ??= "";
         VpnProfile ??= "";
-        if (VpnClient is not ("Windows" or "Happ")) VpnClient = "Auto";
+        if (VpnClient is not ("Windows" or "Happ" or "INCY")) VpnClient = "Auto";
         if (!Languages.Codes.Contains(TargetLanguage)) TargetLanguage = "ru";
         OcrLanguage = Math.Clamp(OcrLanguage, 0, 2);
         Provider = Math.Clamp(Provider, 0, 1);

@@ -39,6 +39,7 @@ if ($MediaTest) { Invoke-DotnetStep run --project tests -c Release --no-build --
 elseif ($Test) {
     Invoke-DotnetStep run --project tests -c Release --no-build -- --background
     Invoke-DotnetStep run --project tests -c Release --no-build -- --happ
+    Invoke-DotnetStep run --project tests -c Release --no-build -- --incy
     Invoke-DotnetStep run --project tests -c Release --no-build -- --clips-only
     $profileId = [guid]::NewGuid().ToString('N')
     Invoke-DotnetStep run --project tests -c Release --no-build -- --write-profile $profileId

@@ -5,6 +5,7 @@ namespace DynamicNotch;
 internal sealed class ClipboardHub : IDisposable
 {
     readonly HwndSource source;
+    readonly WinClipboard.Input clipboard;
     readonly nint hwnd;
     readonly Preferences p;
     readonly ClipStore store = new();
@@ -22,17 +23,20 @@ internal sealed class ClipboardHub : IDisposable
     public ClipItem[] Items { get; private set; } = [];
     public long Usage => store.Usage;
     public bool Paused => p.ClipResumeUtc > DateTime.UtcNow;
-    public string Status => !p.ClipHistory ? T("История выключена", "History off")
-        : p.ClipPrivate ? T("Приватный режим", "Private mode")
+    bool Enabled => p.ClipHistory || p.ClipLive && p.ClipAlerts;
+    public string Status => p.ClipPrivate ? T("Приватный режим", "Private mode")
         : Paused ? T("Пауза до ", "Paused until ") + p.ClipResumeUtc.ToLocalTime().ToString("HH:mm")
+        : !Enabled ? T("История выключена", "History off")
         : !listening ? T("Запись недоступна", "Recording unavailable")
+        : !p.ClipHistory ? T("Только уведомления","Banners only")
         : T("Запись включена", "Recording on");
     public event Action? Changed;
     public event Action<Notice>? Copied;
     public string Error { get; private set; } = "";
-    public ClipboardHub(Preferences prefs, HwndSource input)
+    public ClipboardHub(Preferences prefs, HwndSource input, WinClipboard.Input? clipboard = null)
     {
         p = prefs; source = input; hwnd = input.Handle;
+        this.clipboard = clipboard ?? new();
         source.AddHook(Hook);
         maintenance = Pulse(1000, () => Configure(locked, true), true);
     }
@@ -41,20 +45,21 @@ internal sealed class ClipboardHub : IDisposable
         if (disposed) return;
         locked = sessionLocked;
         var next = ClipPolicy.From(p);
-        var opt = p.ClipHistory && !locked && !p.ClipPrivate && !Paused
+        var opt = Enabled && !locked && !p.ClipPrivate && !Paused
             ? new WinClipboard.Options(p.ClipText, p.ClipImages, p.ClipFiles, p.ClipExcluded) : null;
         var nextMode = (p.ClipHistory, p.ClipPrivate, locked, p.ClipResumeUtc);
-        bool update = options != opt || policy != next || force || mode != nextMode;
+        bool reset = options != opt || mode != nextMode || !listening && opt != null;
+        bool update = reset || policy != next || force;
         mode = nextMode;
         if (!update) return;
         policy = next;
-        if (options != opt || !listening && opt != null)
+        if (reset)
         {
             recording.Cancel(); recording.Dispose(); recording = new(); newest = null;
             if (listening) WinClipboard.RemoveClipboardFormatListener(hwnd);
             options = opt;
             listening = opt != null && WinClipboard.AddClipboardFormatListener(hwnd);
-            if (listening) last = WinClipboard.GetClipboardSequenceNumber();
+            if (listening) last = clipboard.Sequence;
         }
         Changed?.Invoke();
         if (!locked && (p.ClipHistory || Items.Length > 0)) _ = Refresh();
@@ -65,7 +70,7 @@ internal sealed class ClipboardHub : IDisposable
         maintenance.Stop();
         if (disposed) return;
         var now = DateTime.UtcNow;
-        DateTime? next = p.ClipHistory && Paused ? p.ClipResumeUtc : null;
+        DateTime? next = Enabled && Paused ? p.ClipResumeUtc : null;
         if (!locked && p.ClipDays > 0 && Items.LastOrDefault(i => !i.Pin) is { } oldest)
         {
             var expiry = oldest.Utc.AddDays(p.ClipDays);
@@ -79,8 +84,8 @@ internal sealed class ClipboardHub : IDisposable
     }
     nint Hook(nint h, int message, nint wp, nint lp, ref bool handled)
     {
-        if (message != 0x31D || SelectionInProgress || !listening || options == null || locked || disposed || p.ClipPrivate || !p.ClipHistory || Paused) return 0;
-        var seq = WinClipboard.GetClipboardSequenceNumber();
+        if (message != 0x31D || SelectionInProgress || !listening || options == null || locked || disposed || p.ClipPrivate || !Enabled || Paused) return 0;
+        var seq = clipboard.Sequence;
         if (seq != last)
         {
             last = seq;
@@ -96,23 +101,34 @@ internal sealed class ClipboardHub : IDisposable
         {
             var stamp = DateTime.UtcNow;
             await reader.WaitAsync(token);
+            Task<ClipStore.Result> write;
             try
             {
-                var clip = await Task.Run(() => WinClipboard.Read(seq, opt, foreground, token), token);
+                bool save = p.ClipHistory;
+                var clip = await Task.Run(() => clipboard.Snapshot(seq, opt, foreground, save, token), token);
                 if (clip == null || token.IsCancellationRequested) return;
-                var result = await store.Save(ClipPolicy.From(p), clip.Data, clip.Source, clip.Icon, token:token, timestamp:stamp);
-                if (token.IsCancellationRequested) return;
-                Apply(result);
-                if (p.ClipAlerts && result.Added is { } item)
+                // Render directly from this copy. Disk latency, retention and duplicates
+                // must not decide whether a successful copy is visible.
+                bool details = p.ClipAlerts && p.ClipPreview && !p.Private;
+                var (info,thumb) = await Task.Run(() =>
                 {
-                    var thumb = p.ClipPreview && item.Info.Kind == ClipKind.Image ? await store.Thumbnail(item.Id, token) : null;
-                    if (p.ClipPreview && item.Info is {Kind:ClipKind.Files, Count:1})
-                        thumb = await Task.Run(() => WinClipboard.TypeIcon(item.Info.Extra), token);
-                    if (!token.IsCancellationRequested && p.ClipAlerts && seq == last)
-                        Copied?.Invoke(Banner(item.Info, p.ClipPreview && !p.Private, thumb));
-                }
+                    var meta = clip.Data.Describe(clip.Source, clip.Icon);
+                    BitmapSource? image = null;
+                    if (meta.Kind == ClipKind.Image && (details || save)) image = ClipData.Decode(clip.Data.Data,144);
+                    if (details && meta is {Kind:ClipKind.Files, Count:1}) image = WinClipboard.TypeIcon(meta.Extra);
+                    return (meta,image);
+                }, token);
+                token.ThrowIfCancellationRequested();
+                if (p.ClipAlerts && seq == last)
+                    Copied?.Invoke(Banner(info, details && p.ClipPreview && !p.Private, thumb, p.ClipTextPreview));
+                if (!save || !p.ClipHistory) return;
+                write = store.Save(ClipPolicy.From(p), clip.Data, token:token, timestamp:stamp, info:info, preview:thumb);
             }
             finally { reader.Release(); }
+            // SQLite serializes writes independently. A large image must not
+            // prevent reading the next copy while the encrypted write completes.
+            var result = await write;
+            if (!token.IsCancellationRequested) Apply(result);
         }
         catch (OperationCanceledException) { }
         catch { if (!token.IsCancellationRequested) Failure(); }
@@ -126,7 +142,7 @@ internal sealed class ClipboardHub : IDisposable
             }
         }
     }
-    internal static Notice Banner(ClipInfo info, bool preview, BitmapSource? thumb = null)
+    internal static Notice Banner(ClipInfo info, bool preview, BitmapSource? thumb = null, bool showText = false)
     {
         var title = info.Kind == ClipKind.Code ? T("Код", "Code") : ClipData.TypeName(info);
         var icon = info.Kind switch { ClipKind.Link => "link", ClipKind.Image => "image", ClipKind.Files => "folder",
@@ -135,9 +151,10 @@ internal sealed class ClipboardHub : IDisposable
         {
             ClipKind.Image => info.Label, ClipKind.Link or ClipKind.Color => info.Extra,
             ClipKind.Files => info.Count > 1 ? T($"Файлов — {info.Count}", $"{info.Count} files") : info.Label,
+            _ when showText && info.Label.Length > 0 => info.Label,
             _ => T($"Символов — {info.Count:N0}", $"{info.Count:N0} characters")
         };
-        return new("clipboard", title, detail, AppName:icon, Logo:preview ? thumb : null);
+        return new("clipboard", T("Скопировано","Copied") + " · " + title, detail, AppName:icon, Logo:preview ? thumb : null);
     }
     void Apply(ClipStore.Result result)
     {

@@ -12,6 +12,71 @@ using static DynamicNotch.Texts;
 
 internal partial class Checks
 {
+    static async Task CheckIncy(App app)
+    {
+        var current=new IncyClient(); current.Refresh();
+        Console.WriteLine("INCY protocol detected: "+current.Available);
+        const string exe=@"C:\Test\INCY.exe";
+        Check(IncyClient.IsClient(exe) && !IncyClient.IsClient("incy.exe") &&
+            !IncyClient.IsClient(@"C:\Test\other.exe"),"local INCY executable filter");
+        var prefs=app.P;
+        var overlay=app.Screens.First();
+        var original=app.Vpn;
+        var selected=prefs.VpnClient;
+        app.Music.Enable(false);
+        if (current.Available)
+        {
+            prefs.VpnClient="INCY"; English=false;
+            original.Configure(discover:true);
+            overlay.OpenTool(ToolKind.Vpn,activate:false); await Task.Delay(500);
+            Snapshot((FrameworkElement)overlay.Content,"incy-installed",246);
+            Check(original.Incy.Available && original.State==VpnState.Unavailable &&
+                overlay.Tool!.Actions.Children.Count==3,"installed INCY widget without dispatch");
+            overlay.CloseBoard(false,true); prefs.VpnClient=selected; original.Configure();
+        }
+        string? path=null;
+        var calls=new System.Collections.Generic.List<System.Diagnostics.ProcessStartInfo>();
+        var incy=new IncyClient(()=>path, start=>{ calls.Add(start); return true; });
+        using var service=new VpnService(prefs, _=>throw new Exception("unexpected Happ request"),incy);
+        app.Vpn=service;
+        try
+        {
+            prefs.Vpn=true; prefs.VpnClient="INCY"; prefs.Normalize(); prefs.Save();
+            Check(Preferences.Load().VpnClient=="INCY","INCY selection persists");
+            English=false; service.Configure();
+            overlay.OpenTool(ToolKind.Vpn,activate:false); await Task.Delay(530);
+            Snapshot((FrameworkElement)overlay.Content,"incy-missing",246);
+            Check(overlay.Tool!.Actions.Children.Count==1 && !await service.RequestIncy(true) &&
+                calls.Count==0 && !service.CanSwitch,"unregistered client cannot connect");
+            Button Find(string caption)=>overlay.Tool!.Actions.Children.OfType<Button>()
+                .Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)==caption);
+            void Click(string caption)=>Find(caption).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            path=exe;
+            Click("Проверить снова"); await Task.Delay(430);
+            Snapshot((FrameworkElement)overlay.Content,"incy-actions",246);
+            Check(calls.Count==0 && overlay.Tool!.Actions.Children.Count==3,"refresh discovers handler without opening it");
+            Click("Открыть INCY");
+            Check(calls is [{ UseShellExecute:false,FileName:exe }],"launch INCY without a connection request");
+            Click("Подключить"); Click("Отключить");
+            for(int i=0;i<60 && service.Busy;i++) await Task.Delay(30);
+            Check(calls.Count==2 && calls[1] is {UseShellExecute:true,FileName:"incy://connect"},"explicit connect and double-click guard");
+            overlay.CloseBoard(false,true); English=true;
+            overlay.OpenTool(ToolKind.Vpn,activate:false); await Task.Delay(470);
+            Click("Disconnect");
+            for(int i=0;i<60 && service.Busy;i++) await Task.Delay(30);
+            Check(calls.Count==3 && calls[2] is {UseShellExecute:true,FileName:"incy://disconnect"} &&
+                service.State==VpnState.Unavailable && service.Started==null,"disconnect without false VPN status");
+            path=null;
+            Check(!await service.RequestIncy(true) && calls.Count==3,"removed handler rechecked at dispatch");
+            prefs.VpnClient="Happ";service.Configure();
+            Check(!await service.RequestIncy(true) && calls.Count==3,"INCY inactive after switching clients");
+        }
+        finally
+        {
+            overlay.CloseBoard(false,true); app.Vpn=original; prefs.VpnClient=selected; English=false;
+        }
+    }
+
     static async Task CheckHapp(App app)
     {
         Check(HappClient.Command(true,null)==null && HappClient.Command(true,new(2,7,0))==null &&

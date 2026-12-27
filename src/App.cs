@@ -25,6 +25,7 @@ internal sealed partial class App : Application
     Forms.NotifyIcon? tray;
     System.Drawing.Icon? icon;
     bool closed, locked;
+    (bool preview, bool text, bool hide) shownCopyMode;
     DateTime last;
     ContextMenu? menu;
     internal App()
@@ -73,8 +74,9 @@ internal sealed partial class App : Application
         Vpn.Configure();
         Clips.Copied += n =>
         {
-            if (!locked && Screens.Any(w => w.IsVisible) && !Screens.Any(w => w.Panel.Busy) &&
-                Banners.Active?.Icon is null or "clipboard") Banners.Push(n);
+            if (locked || !Screens.Any(w => w.IsVisible && !w.Panel.BoardOpen)) return;
+            shownCopyMode = (P.ClipPreview, P.ClipTextPreview, P.Private);
+            Banners.Push(n);
         };
         Clips.Configure();
         SystemEvents.SessionSwitch += Session;
@@ -148,7 +150,7 @@ internal sealed partial class App : Application
         var monitor = Forms.Screen.FromHandle(Native.Foreground);
         var host = visible.FirstOrDefault(w => w.Panel == origin)
             ?? visible.FirstOrDefault(w => w.Screen.DeviceName == monitor.DeviceName) ?? visible.FirstOrDefault();
-        if (Banners.Active?.Icon == "clipboard") Banners.Next();
+        Banners.DiscardCopy();
         host?.OpenBoard();
     }
     internal void Pin()
@@ -211,7 +213,8 @@ internal sealed partial class App : Application
         foreach (var w in Screens) if (w.Tool != null && !Available(w.Tool.Kind)) w.CloseBoard(false);
         Clips.Configure(locked);
         if (privacy) Banners.Clear();
-        else if (Banners.Active?.Icon == "clipboard" && (!P.ClipAlerts || !P.ClipHistory || P.ClipPrivate || Clips.Paused || !P.ClipPreview)) Banners.Next();
+        else if (!P.ClipAlerts || !(P.ClipHistory || P.ClipLive) || P.ClipPrivate || Clips.Paused ||
+            shownCopyMode != (P.ClipPreview, P.ClipTextPreview, P.Private)) Banners.DiscardCopy();
         if (!P.Toasts) Feed.Dispose();
         if (!P.Files) Shelf.Clear();
         if (!P.Clocks) { Timekeeper.Clock.Reset(); Timekeeper.Watch.Reset(); }

@@ -320,6 +320,12 @@ internal partial class Checks
                     result = 0;
                     return;
                 }
+                if (args.Contains("--incy"))
+                {
+                    await CheckIncy(app);
+                    result = 0;
+                    return;
+                }
                 if (args.Contains("--tools"))
                 {
                     await CheckTools(app,args.Contains("--online"));

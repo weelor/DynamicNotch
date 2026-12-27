@@ -61,9 +61,15 @@ internal sealed partial class Settings
             "Windows DPAPI protects saved data. Turning off recording keeps existing history accessible. Use Clear to remove it."));
         Group(T("На острове", "On the island"));
         Switch(T("Уведомления при копировании", "Copy banners"), P.ClipAlerts, v => P.ClipAlerts = v);
-        Switch(T("Показывать подробности", "Show previews"), P.ClipPreview, v => P.ClipPreview = v,
-            T("Миниатюра, домен, цвет, имя файла или длина текста", "Thumbnail, domain, color, file name or text length"));
+        Choice(T("Предпросмотр","Preview"),
+            [T("Только тип","Type only"), T("Подробности","Details"), T("С текстом","Include text")],
+            !P.ClipPreview ? 0 : P.ClipTextPreview ? 2 : 1,
+            i=>{ P.ClipPreview=i>0; P.ClipTextPreview=i==2; });
+        Switch(T("Показывать без истории","Show without history"), P.ClipLive, v=>P.ClipLive=v,
+            T("Обрабатывать новые копирования, даже если запись выключена", "Process new copies even when recording is off"));
         Range(T("Время показа", "Duration"), 1, 5, .25, P.ClipSeconds, v => P.ClipSeconds = v, T(" с", " s"));
+        Note(T("Подробности показывают миниатюру, домен, цвет, имя файла или длину текста. Режим «С текстом» также показывает начало текста и кода на экране.",
+            "Details show thumbnails, domains, colors, file names or text length. Include text also displays the beginning of copied text and code on screen."));
         Group(T("Содержимое", "Content"));
         Switch(T("Текст, ссылки, цвета и код", "Text, links, colors and code"), P.ClipText, v => P.ClipText = v);
         Switch(T("Изображения и снимки экрана", "Images and screenshots"), P.ClipImages, v => P.ClipImages = v);
@@ -107,7 +113,7 @@ internal sealed partial class Settings
         refreshStatus = () =>
         {
             status.Text = hub.Status;
-            pause.IsEnabled = P.ClipHistory && !P.ClipPrivate;
+            pause.IsEnabled = (P.ClipHistory || P.ClipLive && P.ClipAlerts || hub.Paused) && !P.ClipPrivate;
             usage.Text = $"{hub.Usage / 1048576d:0.00} " + T("МБ","MB") + (hub.Error == "" ? "" : "\n" + hub.Error);
         };
         refreshStatus();

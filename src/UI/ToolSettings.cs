@@ -66,11 +66,10 @@ internal sealed partial class Settings
         var vpn=app.Vpn;
         Group();
         Feature(T("Управление VPN","VPN controls"),P.Vpn,v=>{P.Vpn=v;Dispatcher.InvokeAsync(()=>Page(11));});
-        var clients=HappClient.Installed || P.VpnClient=="Happ" ? new[] {"Windows","Happ"} : ["Windows"];
-        if(clients.Length==1) Row(T("Клиент","Client"),Text("Windows VPN"));
-        else Choice(T("Клиент","Client"),clients,Math.Max(0,Array.IndexOf(clients,vpn.Client)),i=>
+        var clients=vpn.Clients;
+        Choice(T("Клиент","Client"),clients,Math.Max(0,Array.IndexOf(clients,vpn.Client)),i=>
         {
-            P.VpnClient=clients[i]; Dispatcher.InvokeAsync(()=>Page(11));
+            P.VpnClient=clients[i]; vpn.Configure(discover:true); Dispatcher.InvokeAsync(()=>Page(11));
         });
         if (vpn.Client=="Windows")
         {
@@ -78,11 +77,18 @@ internal sealed partial class Settings
             if (profiles.Length>0) Choice(T("Профиль","Profile"),profiles,Math.Max(0,Array.IndexOf(profiles,P.VpnProfile)),i=>P.VpnProfile=profiles[i]);
             else Row(T("Профили Windows","Windows profiles"),Click(T("Обновить","Refresh"),async ()=>{await vpn.Refresh();if(page==11) Page(11);}));
         }
-        Row(vpn.Client=="Happ" ? "Happ" : "Windows VPN",Click(T("Открыть","Open"),()=>
+        if (vpn.Client=="INCY" && !vpn.Incy.Available)
+            Row(T("INCY не найден","INCY not detected"),Click(T("Проверить снова","Check again"),()=>
+            {
+                vpn.Configure(discover:true); Page(11);
+            }));
+        else Row(vpn.Client=="Windows" ? "Windows VPN" : vpn.Client,Click(T("Открыть","Open"),()=>
         {
             if (!vpn.Open()) MessageBox.Show(this,T("Не удалось открыть клиент","Could not open client"));
         }));
-        Note(vpn.Client=="Happ" ? T("С Happ 4.6.1 и новее кнопка «Подключить» отправляет запрос для текущего профиля. Проверить статус, выбрать профиль и отключиться можно в Happ.",
+        Note(vpn.Client=="INCY" ? T("Для подключения и отключения нужен зарегистрированный в Windows обработчик ссылок incy://. Профиль и состояние подключения доступны в INCY.",
+            "Connect and disconnect require a registered incy:// handler on Windows. Choose your profile and check status in INCY.")
+            : vpn.Client=="Happ" ? T("С Happ 4.6.1 и новее кнопка «Подключить» отправляет запрос для текущего профиля. Проверить статус, выбрать профиль и отключиться можно в Happ.",
             "With Happ 4.6.1 or later, Connect requests a connection using the current profile. Check status, choose a profile or disconnect in Happ.")
             : T("Используются существующие VPN-профили Windows с сохранённой авторизацией. Подключение подтверждает Windows.",
                 "Uses existing Windows VPN profiles with saved authentication. Connection state comes from Windows."));
@@ -93,7 +99,10 @@ internal sealed partial class Settings
             Switch(T("Уведомления о состоянии","Connection notifications"),P.VpnAlerts,v=>P.VpnAlerts=v);
         }
         KeyLink(T("Горячая клавиша","Shortcut"),P.VpnKey);
-        Note(T("С доступным профилем Windows сочетание переключает подключение. В остальных случаях оно открывает виджет.",
-            "The shortcut toggles an available Windows connection. Otherwise it opens the widget."));
+        Note(vpn.Client=="Windows"
+            ? T("Сочетание переключает доступное подключение Windows. Если профиля нет, откроется виджет.",
+                "The shortcut toggles an available Windows connection or opens the widget when there is no profile.")
+            : T("Сочетание открывает виджет. В меню «Клиент» можно сменить приложение.",
+                "The shortcut opens the widget. Use Client to switch apps."));
     }
 }
