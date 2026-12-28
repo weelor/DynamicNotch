@@ -286,6 +286,8 @@ internal partial class Checks
         if (args.Contains("--station")) return IsolatedClipboard();
         Directory.CreateDirectory(Root);
         Preferences.Folder = Path.Combine(Root, Guid.NewGuid().ToString("N"));
+        if (args.Contains("--track-live") || args.Contains("--track-sync"))
+            return RunTracks(args.Contains("--track-live"));
         Console.WriteLine("Test profile " + Preferences.Folder);
         TestLogic();
         int result = 1;

@@ -9,15 +9,19 @@ namespace DynamicNotch;
 internal sealed class Player : IDisposable
 {
     Manager? manager;
-    Session? session;
-    readonly Artwork artwork = new();
-    public CoverState CoverStatus { get; private set; }
-    public bool CanRefresh => session != null && enabled && !artwork.Busy;
+    Session? session, preferred;
+    Session[] observed = [];
+    readonly TrackFeed feed = new();
+    public CoverState CoverStatus => feed.UsingCaption && feed.Image == null ? CoverState.Syncing : feed.State;
+    public bool CanRefresh => session != null && enabled && !feed.Busy;
     bool enabled, busy;
     public event Action? Changed;
-    public string Title = "", Artist = "";
-    public ImageSource? Art, Blur;
-    public Color Accent = Images.Default;
+    public Player() => feed.Changed += () => Changed?.Invoke();
+    public string Title => feed.Key?.Title ?? "";
+    public string Artist => feed.Key?.Artist ?? "";
+    public ImageSource? Art => feed.Image?.Image;
+    public ImageSource? Blur => feed.Image?.Blur;
+    public Color Accent => feed.Image?.Accent ?? Images.Default;
     public bool Present => enabled && session != null && Title.Length > 0;
     public bool Playing, CanSeek, CanBack, CanNext, CanPause;
     public double Start, Duration, Position, Rate = 1;
@@ -37,45 +41,66 @@ internal sealed class Player : IDisposable
             manager = m;
             m.CurrentSessionChanged += Selected;
             m.SessionsChanged += Sessions;
-            Select();
+            Observe();
         }
         catch (Exception e) { Issue(e); enabled = false; }
         finally { busy = false; }
     }
-    void Sessions(Manager sender, SessionsChangedEventArgs args) => Post(Select);
-    void Selected(Manager sender, CurrentSessionChangedEventArgs args) => Post(Select);
+    void Sessions(Manager sender, SessionsChangedEventArgs args) => Post(Observe);
+    void Selected(Manager sender, CurrentSessionChangedEventArgs args) => Post(Observe);
+    void Observe()
+    {
+        // GetCurrentSession and GetSessions can return different projections of
+        // one player. Keep the system object for controls whenever it is playing.
+        var current = manager?.GetCurrentSession();
+        var next = manager?.GetSessions().ToList() ?? [];
+        if (current != null && !next.Contains(current)) next.Add(current);
+        foreach (var old in observed.Except(next))
+            Safely(() => old.PlaybackInfoChanged -= Playback);
+        foreach (var item in next.Except(observed))
+            Safely(() => item.PlaybackInfoChanged += Playback);
+        preferred = current;
+        observed = next.ToArray();
+        Select();
+    }
+    internal static T? Choose<T>(T? current, T? previous, IReadOnlyList<T> candidates, Func<T, bool> playing) where T : class
+    {
+        if (current != null && playing(current)) return current;
+        if (previous != null && candidates.Contains(previous) && playing(previous)) return previous;
+        return candidates.FirstOrDefault(playing) ?? current ?? candidates.FirstOrDefault();
+    }
+    static bool IsPlaying(Session source)
+    {
+        try { return source.GetPlaybackInfo()?.PlaybackStatus == Status.Playing; }
+        catch (Exception e) { Issue(e); return false; }
+    }
     void Select()
     {
-        var next = manager?.GetCurrentSession();
-        if (next == session) return;
+        var next = Choose(preferred, session, observed, IsPlaying);
+        if (next == session) { Update(); return; }
         if (session != null)
         {
             Safely(() => session.MediaPropertiesChanged -= Metadata);
-            Safely(() => session.PlaybackInfoChanged -= Playback);
             Safely(() => session.TimelinePropertiesChanged -= Timeline);
         }
-        artwork.Cancel();
-        session = next; CoverStatus = CoverState.None;
-        Title = Artist = ""; Playing = false; Art = Blur = null; Accent = Images.Default; Duration = 0;
+        session = next;
+        feed.Reset();
+        Playing = CanSeek = CanPause = CanBack = CanNext = false;
+        Start = Duration = Position = 0;
         if (next != null)
         {
-            next.MediaPropertiesChanged += Metadata;
-            next.PlaybackInfoChanged += Playback;
-            next.TimelinePropertiesChanged += Timeline;
-            ReadMeta(); Update();
+            Safely(() => next.MediaPropertiesChanged += Metadata);
+            Safely(() => next.TimelinePropertiesChanged += Timeline);
+            feed.Read = token => ReadTrack(next, token);
+            Update(initial: true);
+            ReadMeta();
         }
         else Changed?.Invoke();
     }
     void Metadata(Session sender, MediaPropertiesChangedEventArgs args) => Post(() => { if (sender == session) ReadMeta(); });
-    void Playback(Session sender, PlaybackInfoChangedEventArgs args) => Post(() =>
-    {
-        if (sender != session) return;
-        bool resumed = !Playing;
-        Update();
-        if (resumed && Playing && CanRefresh && CoverStatus != CoverState.Ready) ReadMeta();
-    });
+    void Playback(Session sender, PlaybackInfoChangedEventArgs args) => Post(Select);
     void Timeline(Session sender, TimelinePropertiesChangedEventArgs args) => Post(() => { if (sender == session) Update(); });
-    void Update()
+    void Update(bool initial = false)
     {
         if (session == null) return;
         var info = session.GetPlaybackInfo();
@@ -87,6 +112,7 @@ internal sealed class Player : IDisposable
             Changed?.Invoke();
             return;
         }
+        bool resumed = !Playing && info.PlaybackStatus == Status.Playing;
         Playing = info.PlaybackStatus == Status.Playing;
         Rate = info.PlaybackRate ?? 1;
         CanBack = c.IsPreviousEnabled; CanNext = c.IsNextEnabled;
@@ -96,48 +122,40 @@ internal sealed class Player : IDisposable
         {
             Start = Duration = Position = 0;
             CanSeek = false;
+            if (!initial && resumed) ReadMeta();
             Changed?.Invoke();
             return;
         }
+        double lastPosition = Position, lastDuration = Duration;
         Start = time.StartTime.TotalSeconds;
         Duration = Math.Max(0, time.EndTime.TotalSeconds - Start);
         Position = time.Position.TotalSeconds - Start;
         CanSeek = c.IsPlaybackPositionEnabled && Duration > 0;
         Stamp = time.LastUpdatedTime;
         if (Stamp.Year < 2000 || Stamp > DateTimeOffset.UtcNow) Stamp = DateTimeOffset.UtcNow;
+        if (!initial)
+        {
+            if (resumed || TrackFeed.CrossedBoundary(lastPosition, lastDuration, Position, Duration)) ReadMeta();
+            else if (Playing) feed.CheckIfDue();
+        }
         Changed?.Invoke();
     }
-    internal async void ReadMeta()
+    internal void ReadMeta() => feed.Refresh();
+    internal void CheckTrack() => feed.CheckIfDue(onOpen: true);
+    async Task<TrackSnapshot?> ReadTrack(Session source, CancellationToken token)
     {
-        var source = session;
-        if (source == null || !enabled) return;
-        try
+        var id = source.SourceAppUserModelId ?? "";
+        var item = await source.TryGetMediaPropertiesAsync().AsTask(token).WaitAsync(TimeSpan.FromSeconds(4), token);
+        string? caption = null;
+        if (Playing && SpotifyTitles.Desktop(id))
         {
-            await artwork.Refresh(async token =>
-            {
-                var item = await source.TryGetMediaPropertiesAsync().AsTask(token).WaitAsync(TimeSpan.FromSeconds(4), token);
-                if (item == null) return null;
-                var artist = string.IsNullOrEmpty(item.Artist) ? item.AlbumArtist ?? "" : item.Artist;
-                var key = new TrackKey(source.SourceAppUserModelId ?? "", item.Title ?? "", artist, item.AlbumTitle ?? "");
-                var art = await Images.Load(item.Thumbnail, token);
-                return (key, art);
-            }, (key, art, state) =>
-            {
-                Title = key.Title; Artist = key.Artist;
-                CoverStatus = state;
-                Art = art?.Image; Accent = art?.Accent ?? Images.Default; Blur = art?.Blur;
-                Update();
-            });
+            try { caption = await Task.Run(SpotifyTitles.ReadCaption, token); }
+            catch (Exception e) when (!token.IsCancellationRequested) { Issue(e); }
         }
-        catch (Exception e) { Issue(e); }
-        finally
-        {
-            if (source == session && !artwork.Busy)
-            {
-                if (CoverStatus == CoverState.Waiting) CoverStatus = CoverState.Missing;
-                Changed?.Invoke();
-            }
-        }
+        if (item == null && caption == null) return null;
+        var artist = string.IsNullOrEmpty(item?.Artist) ? item?.AlbumArtist ?? "" : item.Artist;
+        var key = new TrackKey(id, item?.Title ?? "", artist, item?.AlbumTitle ?? "");
+        return new(key, t => Images.Load(item?.Thumbnail, t), caption);
     }
     public async void Command(string button, double ratio = 0)
     {
@@ -147,8 +165,11 @@ internal sealed class Player : IDisposable
             if (s == null) return;
             switch (button)
             {
-                case "prev" when CanBack: await s.TrySkipPreviousAsync(); break;
-                case "next" when CanNext: await s.TrySkipNextAsync(); break;
+                case "prev" when CanBack:
+                case "next" when CanNext:
+                    bool skipped = button == "prev" ? await s.TrySkipPreviousAsync() : await s.TrySkipNextAsync();
+                    if (skipped && s == session) ReadMeta();
+                    break;
                 case "play" when CanPause:
                     if (s.GetPlaybackInfo()?.Controls?.IsPlayPauseToggleEnabled == true) await s.TryTogglePlayPauseAsync();
                     else if (Playing) await s.TryPauseAsync(); else await s.TryPlayAsync();
@@ -167,14 +188,14 @@ internal sealed class Player : IDisposable
     public void Dispose()
     {
         enabled = false;
-        artwork.Clear();
+        feed.Reset(clear: true);
         if (manager != null)
         {
             Safely(() => manager.CurrentSessionChanged -= Selected);
             Safely(() => manager.SessionsChanged -= Sessions);
             manager = null;
         }
-        Select();
+        Observe();
     }
 }
 

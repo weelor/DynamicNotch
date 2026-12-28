@@ -259,6 +259,7 @@ internal sealed partial class IslandView : FrameworkElement
         }
         ty = th == 5 ? 0 : P.Offset;
         tr = Math.Min(th / 2, P.Radius * (next == "compact" ? 1 : 1.55));
+        if (next is "preview" or "music" && next != lastState) Music.CheckTrack();
         string signature = next == "notice" ? next + n!.Icon + n.Id : next;
         var track = Music.Present ? Music.Title + Music.Artist : "";
         if (!initialized || !P.Motion || Music.Art == null || track != lastTrack) coverFade = 1;

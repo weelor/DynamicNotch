@@ -7,7 +7,7 @@ internal readonly record struct TrackKey(string Source, string Title, string Art
         && !string.IsNullOrWhiteSpace(Artist);
 }
 
-internal enum CoverState { None, Waiting, Ready, Cached, Missing, BrowserIcon }
+internal enum CoverState { None, Waiting, Ready, Cached, Missing, BrowserIcon, Syncing }
 
 // Keep only small decoded images from this process. No network lookups or disk cache.
 internal sealed class Artwork

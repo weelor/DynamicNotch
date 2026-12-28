@@ -98,6 +98,7 @@ internal sealed partial class Settings
                 CoverState.Ready => T("Получена от Windows", "Received from Windows"),
                 CoverState.Cached => T("Из памяти для этого трека", "Cached for this track"),
                 CoverState.Waiting => T("Ждём обложку от плеера…", "Waiting for artwork…"),
+                CoverState.Syncing => T("Название из Spotify · ждём обложку", "Title from Spotify · awaiting artwork"),
                 CoverState.BrowserIcon => T("Браузер передал только свой значок", "The browser supplied its own icon"),
                 CoverState.Missing => T("Обложка недоступна", "No artwork available"),
                 _ => T("Нет активного трека", "No active track")

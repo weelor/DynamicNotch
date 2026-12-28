@@ -2,10 +2,11 @@
 
 Панель у верхней границы экрана с управлением музыкой, умным буфером обмена, переводчиком, распознаванием текста, VPN и уведомлениями. Можно выбрать чёлку Notch или плавающий Island. Интерфейс на русском и английском языках.
 
-**Версия 1.2.2 для Windows 11 x64** · [Скачать EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.2/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.2/DynamicNotch-1.2.2-win-x64.zip) · [MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.2/DynamicNotch.msix) · [Установщик MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.2/Install-MSIX.ps1) · [Все версии](https://github.com/weelor/DynamicNotch/releases)
+**Версия 1.2.3 для Windows 11 x64** · [Скачать EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.3/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.3/DynamicNotch-1.2.3-win-x64.zip) · [MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.3/DynamicNotch.msix) · [Установщик MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.3/Install-MSIX.ps1) · [Все версии](https://github.com/weelor/DynamicNotch/releases)
 
 | Версия | Что изменилось | Скачать для Windows x64 |
 | --- | --- | --- |
+| [1.2.3](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.3) | Синхронизация треков Spotify, выбор играющего плеера и обновление названия до загрузки обложки | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.3/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.3/DynamicNotch-1.2.3-win-x64.zip) |
 | [1.2.2](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.2) | Предпросмотр копирования, выбор VPN-клиента в острове и поддержка INCY | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.2/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.2/DynamicNotch-1.2.2-win-x64.zip) |
 | [1.2.1](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.1) | Кнопка подключения через Happ и определение версии клиента | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.1/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.1/DynamicNotch-1.2.1-win-x64.zip) |
 | [1.2.0](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.0) | Перевод выделенного текста, OCR области экрана, Windows VPN и открытие Happ | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.0/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.0/DynamicNotch-1.2.0-win-x64.zip) |
@@ -155,6 +156,12 @@ SQLite хранится в `%LOCALAPPDATA%\DynamicNotch\clipboard.sqlite`. Те�
 - **Микрофон.** На вкладке часов кнопка микрофона переключает системное отключение звука устройства ввода по умолчанию. При активном сеансе захвата точка оранжевая, при заглушённом активном входе красная. Звук микрофона приложение не захватывает. Встроенное отключение звука внутри программы связи и аппаратный выключатель могут не отражаться в системном состоянии.
 - **Полка.** Перетащите файлы или папки из Проводника на чёлку. На вкладке папки потяните имя файла в нужное окно Проводника. Фактическое копирование или перемещение выполняет принимающее приложение по правилам Windows. Крестик убирает ссылку с полки. До 32 путей хранятся только в памяти. Оригиналы остаются на диске до операции в Проводнике. Перетаскивание между процессами с разными уровнями прав может блокироваться Windows.
 
+## Как остров определяет текущую песню
+
+Если выбранный Windows плеер стоит на паузе, остров ищет другой сеанс с активным воспроизведением. Если одновременно играют несколько источников, приоритет получает активный системный плеер. После пропуска песни, возобновления музыки или сброса позиции в начало остров повторно запрашивает сведения о треке.
+
+В Spotify для Windows название в окне приложения иногда меняется раньше, чем данные системного плеера. В этом случае остров может взять исполнителя и название из заголовка окна Spotify. Пока Windows передаёт сведения о предыдущей песне, вместо её обложки видна нота. Сверка проходит локально, без доступа к аккаунту Spotify. Заголовки окон браузера не читаются. Если заголовок Spotify недоступен или имеет другой формат, остров зависит от данных Windows.
+
 ## Если обложка не загрузилась
 
 Откройте **Ctrl + Alt + S → Музыка → Обложка трека**. Здесь видно, передал ли плеер изображение и нашлась ли обложка в памяти. Если картинка появилась на сайте позже, нажмите **Обновить**. Кнопка доступна после завершения автоматических попыток.
@@ -188,7 +195,7 @@ Dynamic Notch получает миниатюру через [медиасесс
 
 ## Условия работы
 
-- [GSMTC](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessionmanager?view=winrt-26100) выбирает текущую системную сессию. Spotify, Яндекс Музыка, YouTube и другие источники должны передавать сведения через медиакнопки Windows. Набор команд, обложка, исполнитель и длительность зависят от источника. Для прямого эфира позиция может отсутствовать.
+- Через [GSMTC](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessionmanager?view=winrt-26100) остров получает список доступных плееров и состояние воспроизведения. Spotify, Яндекс Музыка, YouTube и другие источники должны передавать сведения через медиакнопки Windows. Набор команд, обложка, исполнитель и длительность зависят от источника. Для прямого эфира позиция может отсутствовать.
 - [WASAPI Loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording) анализирует общий микс устройства вывода по умолчанию, пока играет медиасессия. Эксклюзивный и защищённый звук может быть недоступен. Визуализатор использует FFT, 1024 отсчёта и семь полос. Аудиофайлы не создаются.
 - Оповещения о яркости требуют поддержки WMI от дисплея и драйвера. На внешних мониторах они часто недоступны. Подключение наушников определяется по аудиоустройству и смене выхода. Аналоговый разъём может не создавать отдельное устройство. Заряд показывается при наличии батареи. Состояние Bluetooth зависит от адаптера и разрешений Windows.
 - В разделе «Основные» можно выбрать один экран или все. Полноэкранный режим определяется по границам активного окна относительно монитора. Окно игры с нестандартными рамками может определяться иначе. Приложение не внедряется в игры.
