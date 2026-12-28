@@ -137,7 +137,8 @@ internal sealed partial class Settings
             openWindows.Foreground = blocked ? Brushes.White : Dark;
             listener.Text = app.Feed.Status;
             if (P.Toasts && app.Banners.LastShown is DateTime last)
-                listener.Text += "\n" + T("Последний показ в ", "Last displayed at ") + last.ToString("HH:mm:ss");
+                listener.Text += "\n" + T("Показ в ", "Shown at ") + last.ToString("HH:mm:ss")
+                    + (app.Banners.LastDelayMs is int ms ? $" · {ms} " + T("мс", "ms") : "");
             b.ToolTip = listener.Text;
         };
         refreshStatus();

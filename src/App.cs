@@ -82,6 +82,7 @@ internal sealed partial class App : Application
         SystemEvents.SessionSwitch += Session;
         Feed.Received += n => { if (!locked && Screens.Any(w => w.IsVisible)) Banners.Push(n); };
         Feed.Removed += Banners.Remove;
+        Feed.IconReady += Banners.SetIcon;
         Banners.Changed += Refresh;
         Audio.Changed += AudioChanged;
         Music.Changed += () => { Refresh(); Options?.RefreshCoverStatus(); };

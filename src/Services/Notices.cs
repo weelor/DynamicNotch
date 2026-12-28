@@ -7,18 +7,24 @@ internal record Notice(string Icon, string Title, string Detail = "", double Val
     uint? Id = null, string AppName = "", string AppId = "", string When = "", ImageSource? Logo = null)
 {
     internal bool Toast => Id.HasValue;
+    internal bool Telegram => Toast && (AppId.Equals("Telegram.TelegramDesktop", StringComparison.OrdinalIgnoreCase)
+        || AppId.StartsWith("TelegramMessengerLLP.TelegramDesktop_", StringComparison.OrdinalIgnoreCase));
+    internal DateTimeOffset? Created { get; init; }
 }
 
 internal sealed class Notices(Preferences prefs) : IDisposable
 {
     UserNotificationListener? listener;
-    bool subscribed, scanning;
-    Timer? scan;
-    HashSet<uint>? known;
+    bool subscribed, scanning, scanAgain;
+    Timer? scan, immediate, followUp;
+    NotificationSignal? signal;
+    Dictionary<uint, DateTimeOffset>? known;
+    readonly Dictionary<string, ImageSource> logos = new(StringComparer.OrdinalIgnoreCase);
     bool eventUnavailable;
     int generation;
     readonly HashSet<uint> pending = [];
     public event Action<Notice>? Received;
+    public event Action<Notice, ImageSource>? IconReady;
     public event Action<uint>? Removed;
     // Permission to read Notification Center and Windows allowing apps to post
     // are independent. Query the delivery switch without sending a notification.
@@ -65,7 +71,9 @@ internal sealed class Notices(Preferences prefs) : IDisposable
             {
                 if (listener?.GetAccessStatus() == UserNotificationListenerAccessStatus.Denied)
                     return T("Доступ отозван в Windows", "Access revoked in Windows");
-                if (scan != null) return T("Есть доступ · Проверка каждые 2 с", "Access granted · Checking every 2 s");
+                if (scan != null) return signal?.Armed == true
+                    ? T("Есть доступ · По сигналу Windows", "Access granted · Windows signal")
+                    : T("Есть доступ · Быстрая проверка", "Access granted · Fast checks");
                 if (subscribed) return T("Есть доступ · События Windows", "Access granted · Windows events");
                 if (eventUnavailable) return T("Windows не дала доступ", "Access unavailable");
                 if (!Launch.Packaged && !prefs.Toasts) return T("Требуется доступ к тексту", "Message access required");
@@ -101,12 +109,23 @@ internal sealed class Notices(Preferences prefs) : IDisposable
             catch (Exception e) when (e is COMException or UnauthorizedAccessException or InvalidOperationException)
             {
                 // Certain desktop configurations allow read access but not event registration.
-                // Seed only IDs. Never replay existing messages on startup.
+                // Seed only IDs and creation times. Never replay old messages.
                 var initial = await l.GetNotificationsAsync(NotificationKinds.Toast);
                 if (token != generation) return false;
-                known = initial.Select(n => n.Id).ToHashSet();
-                scan = Pulse(2000, Check);
+                known = initial.ToDictionary(n => n.Id, n => n.CreationTime);
+                immediate = Pulse(32, Check, true);
+                followUp = Pulse(200, Check, true);
+                signal = NotificationSignal.Start(() =>
+                {
+                    if (token != generation) return;
+                    // Coalesce bursts. The sender timestamp can change just
+                    // before the new notification becomes readable.
+                    if (!immediate.IsEnabled) immediate.Start();
+                    followUp.Restart();
+                });
+                scan = Pulse(signal == null ? 450 : 900, Check);
                 scan.Start();
+                Check();
             }
             return true;
         }
@@ -114,7 +133,8 @@ internal sealed class Notices(Preferences prefs) : IDisposable
     }
     async void Check()
     {
-        if (scanning || listener == null || known == null) return;
+        if (listener == null || known == null) return;
+        if (scanning) { scanAgain = true; return; }
         scanning = true;
         var token = generation;
         try
@@ -125,16 +145,29 @@ internal sealed class Notices(Preferences prefs) : IDisposable
             }
             var entries = await listener.GetNotificationsAsync(NotificationKinds.Toast);
             if (token != generation || known == null) return;
-            var ids = entries.Select(n => n.Id).ToHashSet();
-            foreach (uint id in known.Except(ids)) { pending.Remove(id); Removed?.Invoke(id); }
+            var ids = entries.ToDictionary(n => n.Id, n => n.CreationTime);
+            foreach (var (id, created) in known)
+                if (!ids.TryGetValue(id, out var stamp) || stamp != created) Removed?.Invoke(id);
             foreach (var entry in entries.OrderBy(item => item.CreationTime))
             {
-                if (!known.Contains(entry.Id) && pending.Add(entry.Id)) Read(entry.Id, token, entry);
+                if ((!known.TryGetValue(entry.Id, out var old) || old != entry.CreationTime)
+                    && pending.Add(entry.Id)) Read(entry.Id, token, entry);
             }
             known = ids;
         }
-        catch (Exception e) { Issue(e); Dispose(); eventUnavailable = true; }
-        finally { scanning = false; }
+        catch (Exception e)
+        {
+            // A transient failure must not permanently silence the feed.
+            if (token == generation) Issue(e);
+        }
+        finally
+        {
+            if (token == generation)
+            {
+                scanning = false;
+                if (scanAgain) { scanAgain = false; immediate?.Start(); }
+            }
+        }
     }
     void Changed(UserNotificationListener sender, UserNotificationChangedEventArgs args) => Post(() =>
     {
@@ -143,7 +176,7 @@ internal sealed class Notices(Preferences prefs) : IDisposable
         if (args.ChangeKind == UserNotificationChangedKind.Removed) { pending.Remove(id); Removed?.Invoke(id); }
         else if (pending.Add(id)) Read(id, generation);
     });
-    async void Read(uint id, int token, UserNotification? snapshot = null)
+    void Read(uint id, int token, UserNotification? snapshot = null)
     {
         try
         {
@@ -159,15 +192,32 @@ internal sealed class Notices(Preferences prefs) : IDisposable
             var text = prefs.Private ? [] : binding?.GetTextElements().Select(elem => (elem.Text ?? "").Trim()).Where(s => s.Length > 0).ToArray() ?? [];
             string title = text.FirstOrDefault() ?? name;
             string detail = string.Join(" · ", text.Skip(1));
-            ImageSource? icon = null;
-            try { icon = (await Images.Load(app?.GetLogo(new Windows.Foundation.Size(64, 64))))?.Image; }
-            catch (Exception e) { Issue(e); }
-            if (token == generation && pending.Contains(id) && prefs.Toasts && !prefs.Excluded(name, appid) &&
-                listener?.GetAccessStatus() == UserNotificationListenerAccessStatus.Allowed)
-                Received?.Invoke(new("bell", title, detail, -1, id, name, appid, n.CreationTime.LocalDateTime.ToString("HH:mm"), icon));
+            if (token != generation || !prefs.Toasts) return;
+            logos.TryGetValue(appid, out var icon);
+            var notice = new Notice("bell", title, detail, -1, id, name, appid,
+                n.CreationTime.LocalDateTime.ToString("HH:mm"), icon) { Created = n.CreationTime };
+            Received?.Invoke(notice);
+            if (icon == null && app != null) LoadIcon(notice, app, token);
         }
         catch (Exception e) { Issue(e); }
         finally { if (token == generation) pending.Remove(id); }
+    }
+    async void LoadIcon(Notice notice, Windows.ApplicationModel.AppDisplayInfo app, int token)
+    {
+        try
+        {
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            if (generation != token) return;
+            var icon = (await Images.Load(app.GetLogo(new Windows.Foundation.Size(64, 64))))?.Image;
+            if (token != generation || icon == null || !prefs.Toasts) return;
+            if (notice.AppId.Length > 0)
+            {
+                if (logos.Count >= 24) logos.Clear();
+                logos[notice.AppId] = icon;
+            }
+            IconReady?.Invoke(notice, icon);
+        }
+        catch (Exception e) { Issue(e); }
     }
     public void Dismiss(uint id) => Safely(() => { if (listener?.GetAccessStatus() == UserNotificationListenerAccessStatus.Allowed) listener.RemoveNotification(id); });
     public void Dispose()
@@ -175,6 +225,11 @@ internal sealed class Notices(Preferences prefs) : IDisposable
         generation++;
         if (subscribed && listener != null) Safely(() => listener.NotificationChanged -= Changed);
         scan?.Stop(); scan = null; known = null;
+        immediate?.Stop(); immediate = null;
+        followUp?.Stop(); followUp = null;
+        signal?.Dispose(); signal = null;
+        scanning = scanAgain = false;
+        logos.Clear();
         subscribed = false; listener = null; pending.Clear();
     }
 }
@@ -187,6 +242,7 @@ internal sealed class BannerQueue
     readonly Preferences prefs;
     internal Notice? Active { get; private set; }
     internal DateTime? LastShown { get; private set; }
+    internal int? LastDelayMs { get; private set; }
     bool rendered, deferred;
     internal void Defer(bool value)
     {
@@ -200,6 +256,8 @@ internal sealed class BannerQueue
         if (rendered || Active?.Toast != true) return false;
         rendered = true;
         LastShown = DateTime.Now;
+        LastDelayMs = Active.Created is { } created
+            ? (int)Math.Clamp((DateTimeOffset.UtcNow - created).TotalMilliseconds, 0, int.MaxValue) : null;
         return true;
     }
     public event Action? Changed;
@@ -224,6 +282,19 @@ internal sealed class BannerQueue
             return;
         }
         if (n.Toast && (Active?.Id == n.Id || queue.Any(q => q.Id == n.Id))) return;
+        if (n.Telegram)
+        {
+            // Keep the latest Telegram alert in a burst. Windows retains the
+            // originals. Never interrupt an alarm or replay stale chat banners.
+            int count = queue.Count;
+            while (count-- > 0) { var old = queue.Dequeue(); if (!old.Telegram) queue.Enqueue(old); }
+            if (Active?.Icon != "alarm")
+            {
+                if (!rendered && Active?.Toast == true && !Active.Telegram && queue.Count < 32) queue.Enqueue(Active);
+                Show(n);
+                return;
+            }
+        }
         if (Active != null && (Active.Toast || Active.Icon == "alarm") && n.Icon != "alarm")
         {
             if (n.Toast) { if (queue.Count >= 32) queue.Dequeue(); queue.Enqueue(n); }
@@ -231,6 +302,21 @@ internal sealed class BannerQueue
         }
         if (Active?.Toast == true) queue.Enqueue(Active);
         Show(n);
+    }
+    public void SetIcon(Notice notice, ImageSource icon)
+    {
+        if (ReferenceEquals(Active, notice))
+        {
+            Active = notice with { Logo = icon };
+            Changed?.Invoke();
+            return;
+        }
+        int count = queue.Count;
+        while (count-- > 0)
+        {
+            var item = queue.Dequeue();
+            queue.Enqueue(ReferenceEquals(item, notice) ? item with { Logo = icon } : item);
+        }
     }
     void Show(Notice? n)
     {
