@@ -306,6 +306,12 @@ internal partial class Checks
             try
             {
                 await Task.Delay(1500);
+                if (args.Contains("--photo-ocr"))
+                {
+                    await CheckPhotoOcr(app);
+                    result = 0;
+                    return;
+                }
                 if (args.Contains("--idle"))
                 {
                     await Task.Delay(3500);

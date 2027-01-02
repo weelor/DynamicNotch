@@ -71,11 +71,10 @@ internal sealed partial class App
         try
         {
             foreach (var w in screens) { w.CloseBoard(false,true); w.Opacity=0; }
-            var bounds = await new SelectionSession().Select(token);
-            if (!bounds.HasValue || token.IsCancellationRequested) return;
-            host = Host(screen:Forms.Screen.FromRectangle(bounds.Value));
-            if (host == null) return;
-            pixels = await Task.Run(()=>ScreenReader.Capture(bounds.Value,token),token);
+            var selection = await new SelectionSession().Select(token);
+            if (selection == null || token.IsCancellationRequested) return;
+            host = Host(screen:Forms.Screen.FromRectangle(selection.Value.Bounds));
+            pixels = selection.Value.Pixels;
         }
         catch (OperationCanceledException) { return; }
         catch { host ??= Host(); }

@@ -360,7 +360,7 @@ internal sealed partial class ToolPanel : UserControl
             var value=await Task.Run(()=>ScreenReader.Recognize(image,P.OcrLanguage,life.Token),life.Token);
             if (version!=current) return;
             input.Text=value; Busy(false);edit.IsEnabled=true;
-            if(value.Length==0) { Message(T("Текст не найден. Выделите другую область.","No text found. Select another area."));return; }
+            if(value.Length==0) { Message(T("Текст не найден. Увеличьте фото и выделите только строки текста.","No text found. Zoom in and select just the lines of text."));return; }
             host.ResizeTool(472,value.Length>350?402:268);
             Message(T("Распознано локально","Recognized locally"));
             if(P.OcrCopy) Copy(value);

@@ -2,10 +2,11 @@
 
 Панель у верхней границы экрана с управлением музыкой, умным буфером обмена, переводчиком, распознаванием текста, VPN и уведомлениями. Можно выбрать чёлку Notch или плавающий Island. Интерфейс на русском и английском языках.
 
-**Версия 1.2.5 для Windows 11 x64** · [Скачать EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.5/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.5/DynamicNotch-1.2.5-win-x64.zip) · [MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.5/DynamicNotch.msix) · [Установщик MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.5/Install-MSIX.ps1) · [Все версии](https://github.com/weelor/DynamicNotch/releases)
+**Версия 1.2.6 для Windows 11 x64** · [Скачать EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.6/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.6/DynamicNotch-1.2.6-win-x64.zip) · [MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.6/DynamicNotch.msix) · [Установщик MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.6/Install-MSIX.ps1) · [Все версии](https://github.com/weelor/DynamicNotch/releases)
 
 | Версия | Что изменилось | Скачать для Windows x64 |
 | --- | --- | --- |
+| [1.2.6](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.6) | Распознавание мелкого и малоконтрастного текста на фото, захват области в окнах просмотра | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.6/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.6/DynamicNotch-1.2.6-win-x64.zip) |
 | [1.2.5](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.5) | Сердечко в плеере, добавление в «Любимые» Lumi и общий список треков в чёлке | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.5/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.5/DynamicNotch-1.2.5-win-x64.zip) |
 | [1.2.4](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.4) | Быстрые уведомления Telegram, показ до загрузки значка и замер задержки | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.4/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.4/DynamicNotch-1.2.4-win-x64.zip) |
 | [1.2.3](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.3) | Синхронизация треков Spotify, выбор играющего плеера и обновление названия до загрузки обложки | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.3/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.3/DynamicNotch-1.2.3-win-x64.zip) |
@@ -56,6 +57,8 @@ Get-FileHash .\out\Portable\DynamicNotch.exe, .\out\DynamicNotch.msix -Algorithm
 ### Текст с экрана
 
 Нажмите **Ctrl + Alt + O**, выделите область мышью и отпустите кнопку. Для отмены используйте Esc или правую кнопку. Результат можно редактировать, копировать и переводить. Для повторного выделения нажмите круговую стрелку.
+
+Для фотографий в Telegram и других просмотрщиках выделите только нужные строки с небольшим отступом от букв. Чёлка уберёт затемнение и снимет выделенную область до возврата фокуса другому окну. Небольшие фрагменты увеличиваются до четырёх раз с коррекцией контраста и тёмного фона. Если первая попытка не находит текста, программа пробует другой вариант изображения. При сильном сжатии или размытии увеличьте фото перед выделением. Защищённые от захвата изображения могут быть недоступны.
 
 **Ctrl + Alt + R** запускает распознавание и перевод подряд. Обычный OCR не отправляет данные в сеть. При включённой настройке «Сразу переводить» выбранный провайдер получает распознанный текст после каждого выделения. Снимок остаётся в памяти и не записывается на диск.
 
