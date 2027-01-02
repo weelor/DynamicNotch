@@ -59,6 +59,7 @@ internal sealed class Preferences
     public string Monitor { get; set; } = "";
     public int Idle { get; set; }
     public bool Media { get; set; } = true;
+    public bool SaveInPlayer { get; set; } = true;
     public bool Spectrum { get; set; } = true;
     public int Style { get; set; }
     public bool CoverGlow { get; set; } = true;

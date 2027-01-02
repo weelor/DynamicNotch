@@ -159,6 +159,7 @@ internal sealed partial class IslandView
                     if (state == "stats") Stats();
                     if (state == "timer") TimerPage();
                     if (state == "folder") Files();
+                    if (state == "favorites") FavoritePage();
                     Toolbar();
                     break;
             }
@@ -257,14 +258,15 @@ internal sealed partial class IslandView
         }
 
         Cover(18, 13, 46);
-        Label(Music.Title, 77, 24, 16, white, tw - 218, true);
+        Label(Music.Title, 77, 24, 16, white, tw - 254, true);
         double artistX = 77;
-        if (P.Spectrum)
+        if (P.Spectrum && !ShowingSaveStatus)
         {
             Wave(87, 47, 14, .67);
             artistX += 28;
         }
-        Label(Music.Artist, artistX, 46, 13, muted, tw - 141 - artistX);
+        ArtistLine(artistX, 46, 13, tw - 177 - artistX);
+        HeartButton(tw - 155,36,19);
         Button("prev", "prev", tw - 116, 36, white, 20, 34, false, Music.CanBack);
         Button("play", Music.Playing ? "pause" : "play", tw - 74, 36, white, 23, 40, true, Music.CanPause);
         Button("next", "next", tw - 32, 36, white, 20, 34, false, Music.CanNext);
@@ -280,6 +282,7 @@ internal sealed partial class IslandView
         var now = DateTime.Now;
         Label(now.ToString("HH:mm"), 24, 46, 43, white, 174, true);
         Label(CalendarDate(now), 27, 82, 13, muted, 212);
+        Button("favorites","songlist",tw - (P.Mic && Sound.HasMic ? 101 : 49),54,muted,22,42,true);
         if (P.Mic && Sound.HasMic)
         {
             Button("mic", Sound.MicMuted ? "micoff" : "mic", tw - 49, 54, Sound.MicMuted ? pink : Sound.MicActive ? orange : muted, 22, 44, true);
@@ -291,8 +294,9 @@ internal sealed partial class IslandView
     {
         Cover(23, 21, 76);
         Label(Music.Title, 116, 45, 19, white, tw - 174, true);
-        Label(Music.Artist, 116, 72, 14, muted, tw - 145);
-        Wave(tw - 38, 44, 21);
+        ArtistLine(116,72,14,tw - 174);
+        HeartButton(tw - 38,43,22);
+        Wave(tw - 38, 75, 19, .8);
         var value = PlaybackFraction;
         Bar("seek", 25, 116, tw - 50, value, white, Music.CanSeek);
         Label(Time(value * Music.Duration), 25, 132, 11.5, muted, 80);
@@ -300,8 +304,8 @@ internal sealed partial class IslandView
         Button("prev", "prev", 42, 162, white, 23, 36, false, Music.CanBack);
         Button("play", Music.Playing ? "pause" : "play", 96, 162, white, 28, 44, false, Music.CanPause);
         Button("next", "next", 150, 162, white, 23, 36, false, Music.CanNext);
-        Button("mute", Sound.Muted ? "mute" : "volume", 210, 162, muted, 18, 30, false, Sound.Available);
-        Bar("volume", 230, 162, tw - 256, Sound.Muted ? 0 : Sound.Volume, muted, Sound.Available);
+        Button("favorites","songlist",197,162,muted,21);
+        Mixer(162,tw - 26,239);
     }
     void TimerPage()
     {

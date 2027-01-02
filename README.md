@@ -2,10 +2,11 @@
 
 Панель у верхней границы экрана с управлением музыкой, умным буфером обмена, переводчиком, распознаванием текста, VPN и уведомлениями. Можно выбрать чёлку Notch или плавающий Island. Интерфейс на русском и английском языках.
 
-**Версия 1.2.4 для Windows 11 x64** · [Скачать EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.4/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.4/DynamicNotch-1.2.4-win-x64.zip) · [MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.4/DynamicNotch.msix) · [Установщик MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.4/Install-MSIX.ps1) · [Все версии](https://github.com/weelor/DynamicNotch/releases)
+**Версия 1.2.5 для Windows 11 x64** · [Скачать EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.5/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.5/DynamicNotch-1.2.5-win-x64.zip) · [MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.5/DynamicNotch.msix) · [Установщик MSIX](https://github.com/weelor/DynamicNotch/releases/download/v1.2.5/Install-MSIX.ps1) · [Все версии](https://github.com/weelor/DynamicNotch/releases)
 
 | Версия | Что изменилось | Скачать для Windows x64 |
 | --- | --- | --- |
+| [1.2.5](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.5) | Сердечко в плеере, добавление в «Любимые» Lumi и общий список треков в чёлке | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.5/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.5/DynamicNotch-1.2.5-win-x64.zip) |
 | [1.2.4](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.4) | Быстрые уведомления Telegram, показ до загрузки значка и замер задержки | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.4/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.4/DynamicNotch-1.2.4-win-x64.zip) |
 | [1.2.3](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.3) | Синхронизация треков Spotify, выбор играющего плеера и обновление названия до загрузки обложки | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.3/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.3/DynamicNotch-1.2.3-win-x64.zip) |
 | [1.2.2](https://github.com/weelor/DynamicNotch/releases/tag/v1.2.2) | Предпросмотр копирования, выбор VPN-клиента в острове и поддержка INCY | [EXE](https://github.com/weelor/DynamicNotch/releases/download/v1.2.2/DynamicNotch.exe) · [Полный ZIP](https://github.com/weelor/DynamicNotch/releases/download/v1.2.2/DynamicNotch-1.2.2-win-x64.zip) |
@@ -156,6 +157,20 @@ SQLite хранится в `%LOCALAPPDATA%\DynamicNotch\clipboard.sqlite`. Те�
 - **Нагрузка.** Вкладка со столбиками показывает CPU, самый загруженный движок GPU и долю используемой физической памяти. Первые данные появляются через 1–2 секунды. Прочерк означает отсутствие данных. Сбор показателей прекращается при уходе с вкладки.
 - **Микрофон.** На вкладке часов кнопка микрофона переключает системное отключение звука устройства ввода по умолчанию. При активном сеансе захвата точка оранжевая, при заглушённом активном входе красная. Звук микрофона приложение не захватывает. Встроенное отключение звука внутри программы связи и аппаратный выключатель могут не отражаться в системном состоянии.
 - **Полка.** Перетащите файлы или папки из Проводника на чёлку. На вкладке папки потяните имя файла в нужное окно Проводника. Фактическое копирование или перемещение выполняет принимающее приложение по правилам Windows. Крестик убирает ссылку с полки. До 32 путей хранятся только в памяти. Оригиналы остаются на диске до операции в Проводнике. Перетаскивание между процессами с разными уровнями прав может блокироваться Windows.
+
+## Любимые треки
+
+Наведите курсор на чёлку и нажмите сердце слева от кнопок воспроизведения. В полном плеере оно находится справа от названия. На месте исполнителя ненадолго появится результат.
+
+- **«В плеере и чёлке»** означает, что плеер подтвердил отметку и запись сохранена локально. Повторное нажатие не предназначено для снятия отметки.
+- **«В чёлке · нет ответа»** означает, что записано название с исполнителем, а подтверждения от плеера нет. Откройте окно плеера с нужной песней и нажмите сердце ещё раз. В местном списке дубликат не появится.
+- **«В чёлке»** появляется, если в разделе «Музыка» отключено «Добавлять также в плеер». В этом режиме Dynamic Notch не обращается к кнопкам других приложений.
+
+Чтобы открыть список, нажмите значок списка с нотой рядом с громкостью в полном плеере или выберите «Любимые треки» в меню чёлки. Листайте колёсиком или стрелками. Щелчок по строке копирует исполнителя и название. Крестик удаляет только местную запись. Заполненное сердце означает наличие записи в чёлке, розовый цвет — полученное при сохранении подтверждение плеера. Фоновая синхронизация библиотеки не выполняется.
+
+Для любого источника с названием трека в Windows доступно локальное сохранение. У [системной медиасессии Windows](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssession?view=winrt-26100) нет общей команды «В любимые». При нажатии Dynamic Notch ищет одно открытое, не свёрнутое окно плеера и сверяет название с исполнителем. Для LumiRust проверяются также расположение и вид сердечка в нижней панели. Небольшой фрагмент интерфейса обрабатывается в памяти. В других приложениях нужна однозначно подписанная кнопка добавления на русском или английском языке, доступная через UI Automation. Изменения интерфейса, несколько окон, другой язык, отсутствие исполнителя или скрытая вкладка браузера могут помешать добавлению в сам плеер.
+
+Список хранится в `%LOCALAPPDATA%\DynamicNotch\favorites.dpapi` под защитой Windows DPAPI для текущего пользователя. Сохраняются название, исполнитель, источник и признак подтверждения. Аудиофайлы и картинки в список не записываются.
 
 ## Как остров определяет текущую песню
 

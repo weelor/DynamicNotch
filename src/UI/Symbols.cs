@@ -17,6 +17,8 @@ internal static class Symbols
         ["image"] = "M5,3 H19 Q22,3 22,6 V18 Q22,21 19,21 H5 Q2,21 2,18 V6 Q2,3 5,3 M2,17 L9,10 L15,16 L18,13 L22,17 M17,8 A1,1 0 1 1 16.9,8",
         ["color"] = "M12,2 Q4,11 4,15 A8,7 0 0 0 20,15 Q20,11 12,2 Z M8,15 Q8,18 11,18",
         ["check"] = "M4,12 L10,18 L21,6",
+        ["heart"] = "M12,21 C9,18 2,13.4 2,8.5 C2,2.4 9,1.3 12,6 C15,1.3 22,2.4 22,8.5 C22,13.4 15,18 12,21 Z",
+        ["songlist"] = "M3,5 H21 M3,11 H12 M3,17 H9 M18,17 V10 L22,11 M18,17 A3,2.5 0 1 1 12,17 A3,2.5 0 1 1 18,17",
         ["music"] = "M9,17 V5 L21,2.5 V15 M9,8 L21,5.5 M9,17 A3.5,3 0 1 1 8.99,16.9 M21,15 A3.5,3 0 1 1 20.99,14.9",
         ["clock"] = "M22,12 A10,10 0 1 1 21.99,11.9 M12,6 V12 L16,14.5",
         ["alarm"] = "M20.5,13 A8.5,8.5 0 1 1 20.49,12.9 M12,8 V13 L15,15 M2,6 L6,2 M18,2 L22,6 M6,20 L4,22 M18,20 L20,22",
@@ -69,7 +71,8 @@ internal static class Symbols
     {
         var scale = size / 24;
         dc.PushTransform(new MatrixTransform(scale, 0, 0, scale, x - size * .5, y - size * .5));
-        bool fill = key is "play" or "pause" or "prev" or "next" or "bolt";
+        bool fill = key is "play" or "pause" or "prev" or "next" or "bolt" or "heartFill";
+        if (key == "heartFill") key = "heart";
         dc.DrawGeometry(fill ? ink : null, fill ? null : Line(ink, key is "stats" or "dots" ? 2.9 : 1.9), Shape(key));
         dc.Pop();
     }

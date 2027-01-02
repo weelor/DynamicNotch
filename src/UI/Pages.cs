@@ -107,6 +107,9 @@ internal sealed partial class Settings
         refreshStatus();
         Switch(T("Фон из обложки", "Artwork backdrop"), P.CoverGlow, v => P.CoverGlow = v);
         Switch(T("Громкость колёсиком мыши", "Mouse wheel volume"), P.Wheel, v => P.Wheel = v);
+        Switch(T("Добавлять также в плеер", "Also save in player"), P.SaveInPlayer, v => P.SaveInPlayer = v);
+        Note(T("Сердце сохраняет название и исполнителя в чёлке. Если кнопка плеера доступна, трек добавится и туда. Удаление из чёлки не затрагивает плеер.",
+            "The heart saves the title and artist locally. When available, it also uses the player’s save button. Removing a local entry leaves the player’s library intact."));
         Group(T("Визуализатор", "Visualizer"));
         Switch(T("Анализ звука", "Analyze playback"), P.Spectrum, v => P.Spectrum = v, "WASAPI Loopback");
         Choice(T("Стиль", "Style"), [T("Волна", "Wave"), T("Точки", "Dots"), T("Спектр", "Spectrum")], P.Style, i => P.Style = i);

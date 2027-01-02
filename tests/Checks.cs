@@ -286,6 +286,7 @@ internal partial class Checks
         if (args.Contains("--station")) return IsolatedClipboard();
         Directory.CreateDirectory(Root);
         Preferences.Folder = Path.Combine(Root, Guid.NewGuid().ToString("N"));
+        if (args.Contains("--favorites")) return RunFavorites(args.Contains("--read-heart"));
         if (args.Contains("--delivery") || args.Contains("--delivery-live"))
             return RunDelivery(args.Contains("--delivery-live"));
         if (args.Contains("--track-live") || args.Contains("--track-sync"))

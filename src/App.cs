@@ -9,6 +9,7 @@ internal sealed partial class App : Application
     internal Preferences P = Preferences.Load();
     internal Chrono Timekeeper = new();
     internal Player Music = new();
+    internal FavoriteSongs Favorites = new();
     internal Sound Audio = null!;
     internal ClipboardHub Clips = null!;
     internal Desktop Desk = null!;
@@ -85,13 +86,15 @@ internal sealed partial class App : Application
         Feed.IconReady += Banners.SetIcon;
         Banners.Changed += Refresh;
         Audio.Changed += AudioChanged;
-        Music.Changed += () => { Refresh(); Options?.RefreshCoverStatus(); };
+        Music.Changed += () => { Favorites.Select(Music.Track); Refresh(); Options?.RefreshCoverStatus(); };
+        Favorites.Changed += Refresh;
         Audio.Signal += () => { foreach (var w in Screens) w.Panel.OnSignal(); };
         icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         tray = new() { Icon = icon, Visible = true, Text = "Dynamic Notch" };
         tray.MouseUp += (_, a) => { if (a.Button == Forms.MouseButtons.Right) Menu(); else if (a.Button == Forms.MouseButtons.Left) Settings(); };
         KeyError = Desk.Keys();
         CreateOverlays();
+        _ = Favorites.Load();
         Music.Enable(P.Media);
         if (P.Toasts) RestoreListener();
         if (e.Args.Contains("--settings")) Settings();
@@ -177,6 +180,14 @@ internal sealed partial class App : Application
         }
         Add(T("Настройки…", "Settings…"), Settings);
         Add(T("Буфер обмена", "Clipboard"), () => ToggleClipboard());
+        Add(T("Любимые треки", "Favorite songs"), () =>
+        {
+            var screen = Screens.FirstOrDefault(w=>w.IsVisible && w.Screen.Bounds.Contains(Forms.Cursor.Position))
+                ?? Screens.FirstOrDefault(w=>w.IsVisible);
+            if (screen == null) return;
+            if (screen.Panel.BoardOpen) screen.CloseBoard(false);
+            screen.Panel.Invoke("favorites");
+        });
         if (P.Translator) Add(T("Переводчик","Translator"), () => OpenUtility(ToolKind.Translator));
         if (P.ScreenOcr) Add(T("Текст с экрана","Screen OCR"), () => Region(false));
         if (P.Vpn) Add("VPN", () => OpenUtility(ToolKind.Vpn));
@@ -275,6 +286,7 @@ internal sealed partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         closed = true;
+        Favorites.Cancel();
         StopRequest(); Vpn.Dispose();
         SystemEvents.SessionSwitch -= Session;
         save.Stop(); clock.Stop(); rebuild.Stop(); stats.Stop();

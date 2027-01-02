@@ -59,7 +59,11 @@ internal sealed partial class IslandView : FrameworkElement
         MouseMove += Move;
         MouseLeftButtonDown += Down; MouseLeftButtonUp += Up;
         MouseRightButtonUp += (_, _) => app.Menu();
-        MouseWheel += (_, e) => { if (P.Wheel) Sound.Set(Sound.Volume + e.Delta / 120 * .025); };
+        MouseWheel += (_, e) =>
+        {
+            if (state == "favorites") { ChangeSongs(-Math.Sign(e.Delta)); e.Handled = true; }
+            else if (P.Wheel) Sound.Set(Sound.Volume + e.Delta / 120 * .025);
+        };
         DragOver += DragHere; Drop += Dropped;
         DragLeave += (_, _) => { holding = false; leave.Restart(); };
         LostMouseCapture += (_, _) => { down = ""; seek = -1; Animate(); };
@@ -90,6 +94,8 @@ internal sealed partial class IslandView : FrameworkElement
     {
         pressed = e.GetPosition(this);
         down = At(pressed);
+        pressedTrack = Music.Track;
+        pressedSong = SongAt(down);
         if (down == "") down = "surface";
         CaptureMouse(); Adjust(pressed); Animate();
     }
@@ -125,6 +131,10 @@ internal sealed partial class IslandView : FrameworkElement
                 "scan" => T("Текст с экрана","Screen OCR") + "   " + P.OcrKey,
                 "shield" => "VPN   " + P.VpnKey,
                 "clipboard" => T("Буфер обмена","Clipboard") + "   " + P.ClipKey,
+                "favorite" => T("Добавить в любимые","Add to favorites"),
+                "favorites" => T("Любимые треки","Favorite songs"),
+                _ when target.StartsWith("copySong") => T("Скопировать исполнителя и название","Copy artist and title"),
+                _ when target.StartsWith("forgetSong") => T("Убрать только из чёлки","Remove locally only"),
                 "settings" => T("Настройки","Settings") + "   " + P.SettingsKey, _ => null
             };
             hot = target; hoverAlpha = 0; Cursor = target != "" ? Cursors.Hand : Cursors.Arrow; Animate(); }
@@ -146,6 +156,7 @@ internal sealed partial class IslandView : FrameworkElement
         double value = seek;
         ReleaseMouseCapture(); down = ""; seek = -1;
         if (!Inside(pt)) leave.Restart();
+        if ((action == "favorite" && Music.Track != pressedTrack) || pressedSong != SongAt(action)) return;
         if (action == "seek" && value >= 0) Music.Command("seek", value);
         else if (action == At(pt) || action == "surface" && Inside(pt)) Invoke(action);
         Animate();
@@ -176,6 +187,12 @@ internal sealed partial class IslandView : FrameworkElement
             case "settings": app.Settings(); break;
             case "play": case "prev": case "next": Music.Command(action); break;
             case "mute": volumeUntil = Environment.TickCount64 + 500; Sound.Mute(); break;
+            case "favorite":
+                if (Music.Track is { } key) _ = app.Favorites.Add(key,P.SaveInPlayer);
+                break;
+            case "favorites": page = action; Manual = true; songPage = 0; break;
+            case "earlierSongs": ChangeSongs(-1); break;
+            case "laterSongs": ChangeSongs(1); break;
             case "mic": Sound.ToggleMic(); break;
             case "music": case "timer": case "stats": case "folder": page = action; Manual = true; break;
             case "timeStart": Chrono.Toggle(C.Clock); break;
@@ -194,6 +211,13 @@ internal sealed partial class IslandView : FrameworkElement
             case "forget": if (app.Shelf.Count > 0) app.Shelf.RemoveAt(Math.Min(fileIndex, app.Shelf.Count - 1)); break;
             case "left": fileIndex--; break;
             case "right": fileIndex++; break;
+            default:
+                if (SongAt(action) is { } item)
+                {
+                    if (action.StartsWith("copySong")) _ = CopySong(item);
+                    else _ = app.Favorites.Remove(item);
+                }
+                break;
         }
         app.Refresh();
     }
@@ -248,6 +272,7 @@ internal sealed partial class IslandView : FrameworkElement
             "music" when Music.Present => (Math.Max(408, P.Width + 24), 246d),
             "music" => (Math.Max(366, P.Width), 196d),
             "timer" => (Math.Max(396, P.Width), 210d),
+            "favorites" => (414d, 320d),
             "stats" => (Math.Max(368, P.Width), 194d),
             _ => (Math.Max(376, P.Width), 182d)
         };

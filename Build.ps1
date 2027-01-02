@@ -37,6 +37,7 @@ if ((Test-Path "$localSdk\dotnet.exe") -or !$hasSdk) {
 Invoke-DotnetStep build DynamicNotch.slnx -c Release
 if ($MediaTest) { Invoke-DotnetStep run --project tests -c Release --no-build -- --media }
 elseif ($Test) {
+    Invoke-DotnetStep run --project tests -c Release --no-build -- --favorites
     Invoke-DotnetStep run --project tests -c Release --no-build -- --background
     Invoke-DotnetStep run --project tests -c Release --no-build -- --happ
     Invoke-DotnetStep run --project tests -c Release --no-build -- --incy

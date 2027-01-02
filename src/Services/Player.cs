@@ -18,6 +18,7 @@ internal sealed class Player : IDisposable
     public event Action? Changed;
     public Player() => feed.Changed += () => Changed?.Invoke();
     public string Title => feed.Key?.Title ?? "";
+    internal TrackKey? Track => Present ? feed.Key : null;
     public string Artist => feed.Key?.Artist ?? "";
     public ImageSource? Art => feed.Image?.Image;
     public ImageSource? Blur => feed.Image?.Blur;
